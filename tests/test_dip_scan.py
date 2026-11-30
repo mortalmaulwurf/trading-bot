@@ -93,3 +93,15 @@ def test_journal_is_idempotent_and_keeps_manual_entries(tmp_path):
     out = list(csv.DictReader(open(path, encoding="utf-8")))
     assert [r["symbol"] for r in out] == ["AAA", "BBB", "CCC"]
     assert out[0]["decision"] == "skip"
+
+
+def test_telegram_error_log_does_not_leak_token(monkeypatch, caplog):
+    import requests
+    from src import notifier
+
+    def boom(url, **kw):
+        raise requests.RequestException(f"403 Client Error: Forbidden for url: {url}")
+
+    monkeypatch.setattr(notifier.requests, "post", boom)
+    assert notifier.send_telegram_message("SECRET123", "1", "x") is False
+    assert "SECRET123" not in caplog.text
