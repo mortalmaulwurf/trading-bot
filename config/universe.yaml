@@ -12,5 +12,42 @@ etfs:
   - {symbol: AAXJ,   name: "Asien ohne Japan (zählt als Technologie)"}
 
 # Regel: 15 größte DAX- plus 15 größte S&P-500-Werte nach Börsenwert, mindestens 10 Jahre
-# Historie, höchstens 3 je Sektor. Liste aus aktuellen Indexgewichten ziehen, nicht aus dem Kopf.
-stocks: []
+# Historie (vorab angewendet), höchstens 3 je Sektor und Liste (siehe Test).
+# VORSCHLAG vom 30.11.2026, vor Gebrauch gegen die offiziellen Indexgewichte prüfen:
+# DAX-Reihenfolge stammt aus einer Rangliste von Dezember 2025, S&P-Börsenwerte von einer Seite
+# ohne Datumsangabe. Nicht berücksichtigt (unter 10 Jahre Historie): Siemens Energy, Siemens
+# Healthineers. Wegen Sektorgrenze übersprungen: Rheinmetall, DHL, Deutsche Börse, Commerzbank
+# (DAX); Broadcom, Micron, AMD, Mastercard (S&P).
+stocks:
+  # DAX
+  - {symbol: SAP.DE,   name: "SAP",                 index: DAX, sector: IT}
+  - {symbol: SIE.DE,   name: "Siemens",             index: DAX, sector: Industrie}
+  - {symbol: AIR.DE,   name: "Airbus",              index: DAX, sector: Industrie}
+  - {symbol: ALV.DE,   name: "Allianz",             index: DAX, sector: Finanzen}
+  - {symbol: DTE.DE,   name: "Deutsche Telekom",    index: DAX, sector: Kommunikation}
+  - {symbol: MUV2.DE,  name: "Münchener Rück",      index: DAX, sector: Finanzen}
+  - {symbol: DBK.DE,   name: "Deutsche Bank",       index: DAX, sector: Finanzen}
+  - {symbol: MBG.DE,   name: "Mercedes-Benz",       index: DAX, sector: Zyklischer Konsum}
+  - {symbol: BMW.DE,   name: "BMW",                 index: DAX, sector: Zyklischer Konsum}
+  - {symbol: IFX.DE,   name: "Infineon",            index: DAX, sector: IT}
+  - {symbol: EOAN.DE,  name: "E.ON",                index: DAX, sector: Versorger}
+  - {symbol: HEI.DE,   name: "Heidelberg Materials", index: DAX, sector: Rohstoffe}
+  - {symbol: BAS.DE,   name: "BASF",                index: DAX, sector: Rohstoffe}
+  - {symbol: BAYN.DE,  name: "Bayer",               index: DAX, sector: Gesundheit}
+  - {symbol: RWE.DE,   name: "RWE",                 index: DAX, sector: Versorger}
+  # S&P 500
+  - {symbol: AAPL,     name: "Apple",               index: SP500, sector: IT}
+  - {symbol: MSFT,     name: "Microsoft",           index: SP500, sector: IT}
+  - {symbol: NVDA,     name: "Nvidia",              index: SP500, sector: IT}
+  - {symbol: GOOGL,    name: "Alphabet",            index: SP500, sector: Kommunikation}
+  - {symbol: AMZN,     name: "Amazon",              index: SP500, sector: Zyklischer Konsum}
+  - {symbol: META,     name: "Meta",                index: SP500, sector: Kommunikation}
+  - {symbol: TSLA,     name: "Tesla",               index: SP500, sector: Zyklischer Konsum}
+  - {symbol: LLY,      name: "Eli Lilly",           index: SP500, sector: Gesundheit}
+  - {symbol: BRK-B,    name: "Berkshire Hathaway",  index: SP500, sector: Finanzen}
+  - {symbol: WMT,      name: "Walmart",             index: SP500, sector: Basiskonsum}
+  - {symbol: JPM,      name: "JPMorgan",            index: SP500, sector: Finanzen}
+  - {symbol: V,        name: "Visa",                index: SP500, sector: Finanzen}
+  - {symbol: JNJ,      name: "Johnson & Johnson",   index: SP500, sector: Gesundheit}
+  - {symbol: XOM,      name: "ExxonMobil",          index: SP500, sector: Energie}
+  - {symbol: ABBV,     name: "AbbVie",              index: SP500, sector: Gesundheit}
