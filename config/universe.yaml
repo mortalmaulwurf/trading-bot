@@ -1,0 +1,16 @@
+# Universum für die Skill-Kette Volumen-Trading (Bauplan, Abschnitt 2).
+# Symbole im Yahoo-Format. Volumen immer von ETF oder Aktie, nie vom CFD oder Index.
+# Die ETF-Zuordnung ist ein Vorschlag und am Rechner zu bestätigen.
+
+etfs:
+  - {symbol: SPY,    name: "S&P 500"}
+  - {symbol: QQQ,    name: "Nasdaq 100"}
+  - {symbol: EXS1.DE, name: "DAX"}
+  - {symbol: URTH,   name: "MSCI World"}
+  - {symbol: GLD,    name: "Gold"}
+  - {symbol: EWJ,    name: "Japan"}
+  - {symbol: AAXJ,   name: "Asien ohne Japan (zählt als Technologie)"}
+
+# Regel: 15 größte DAX- plus 15 größte S&P-500-Werte nach Börsenwert, mindestens 10 Jahre
+# Historie, höchstens 3 je Sektor. Liste aus aktuellen Indexgewichten ziehen, nicht aus dem Kopf.
+stocks: []
