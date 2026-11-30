@@ -9,6 +9,7 @@ Filterkette (jede Stufe wird gezählt, damit sichtbar bleibt, wo Kandidaten ausf
   3. Eine Zone liegt höchstens ZONE_TOL_PCT vom Kurs entfernt
   4. CRV bis zur ersten Zone über dem Kurs mindestens MIN_CRV
 Die Liste ist ein Hinweis zur manuellen Prüfung. Es werden keine Orders erzeugt.
+Werte, die nur am CRV scheitern, erscheinen als „Knapp verfehlt" (nur Info, nicht im Journal).
 Jeder Kandidat landet im Journal (data/dip_journal.csv); Entscheidung und Grund trägt
 der Nutzer von Hand ein, um später zu messen, ob das eigene Auge die Regel schlägt.
 """
@@ -64,6 +65,7 @@ class DipCandidate:
 class DipResult:
     candidates: list[DipCandidate]
     funnel: dict[str, int]
+    near_misses: tuple[DipCandidate, ...] = ()  # all rules met except the minimum CRV
 
 
 def atr(daily: pd.DataFrame, period: int = ATR_PERIOD) -> float:
@@ -83,7 +85,10 @@ def nearest_zone(zones: Zones) -> Optional[Level]:
 
 
 def evaluate_symbol(symbol: str, name: str, daily: pd.DataFrame) -> tuple[Optional[DipCandidate], str]:
-    """Return (candidate or None, stage at which it dropped out: 'dip' | 'zone' | 'crv' | 'ok')."""
+    """Return (candidate, stage). Stage is 'dip' | 'zone' | 'crv' | 'ok'.
+
+    The candidate is None for 'dip' and 'zone'; for 'crv' it is filled (a near miss), for 'ok' it is a hit.
+    """
     close = float(daily["Close"].iloc[-1])
     high20 = float(daily["High"].iloc[-HIGH_LOOKBACK:].max())
     dip_pct = (1 - close / high20) * 100
@@ -106,16 +111,13 @@ def evaluate_symbol(symbol: str, name: str, daily: pd.DataFrame) -> tuple[Option
     stop = min(low, zone.price) - STOP_ATR_BUFFER * atr(daily)
     risk = close - stop
     crv = (target - close) / risk if risk > 0 else 0.0
-    if crv < MIN_CRV:
-        return None, "crv"
-
     cand = DipCandidate(
         date=f"{daily.index[-1]:%Y-%m-%d}", symbol=symbol, name=name, close=round(close, 2),
         high20=round(high20, 2), dip_pct=round(dip_pct, 1), zone=zone.name,
         zone_price=round(zone.price, 2), zone_dist_pct=round((zone.price / close - 1) * 100, 1),
         stop=round(stop, 2), target_name=target_name, target=round(target, 2), crv=round(crv, 1),
     )
-    return cand, "ok"
+    return cand, ("ok" if crv >= MIN_CRV else "crv")
 
 
 def dip_scan(
@@ -125,6 +127,7 @@ def dip_scan(
     rows = scan(data, names, today)
     funnel = {"Universum": len(rows), "Phase 2 + RS": 0, "Rücksetzer": 0, "an Zone": 0, "CRV": 0}
     candidates: list[DipCandidate] = []
+    near: list[DipCandidate] = []
     for row in rows:
         if not row.candidate:
             continue
@@ -140,10 +143,13 @@ def dip_scan(
         for i, key in enumerate(("Rücksetzer", "an Zone", "CRV")):
             if passed > i:
                 funnel[key] += 1
-        if cand:
+        if cand and stage == "ok":
             candidates.append(cand)
+        elif cand and stage == "crv":
+            near.append(cand)
     candidates.sort(key=lambda c: -c.crv)
-    return DipResult(candidates, funnel)
+    near.sort(key=lambda c: -c.crv)
+    return DipResult(candidates, funnel, tuple(near))
 
 
 def format_message(result: DipResult, issues: list[md.DataIssue], today: dt.date) -> str:
@@ -157,6 +163,13 @@ def format_message(result: DipResult, issues: list[md.DataIssue], today: dt.date
         )
     if not c:
         lines.append("Keine Werte erfüllen alle Regeln.")
+    if result.near_misses:
+        lines.append(f"\n*Knapp verfehlt* (CRV unter {MIN_CRV:.0f}:1, nur zur Info):")
+        for x in result.near_misses:
+            lines.append(
+                f"• {x.name} ({x.symbol}) {x.close:.2f} · {x.zone} {x.zone_price:.2f} · "
+                f"Stop {x.stop:.2f} · Ziel {x.target_name} {x.target:.2f} · CRV {x.crv:.1f}"
+            )
     lines.append("Trichter: " + " → ".join(f"{k} {v}" for k, v in result.funnel.items()))
     problems = md.format_issues(issues).replace("_", " ")
     if problems:
