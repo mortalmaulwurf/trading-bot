@@ -1,0 +1,213 @@
+"""Dip-Liste (Weg 2): Rücksetzer in Phase-2-Werten nahe einer Preiszone.
+
+Ausführung: python -m src.dip_scan  (abends nach Börsenschluss)
+
+Alle Schwellen sind vor dem ersten Lauf festgelegt und werden nicht nachjustiert.
+Filterkette (jede Stufe wird gezählt, damit sichtbar bleibt, wo Kandidaten ausfallen):
+  1. Phase 2 und relative Stärke > 0 (Wochen-Scan)
+  2. Kurs mindestens DIP_MIN_PCT unter dem 20-Tage-Hoch
+  3. Eine Zone liegt höchstens ZONE_TOL_PCT vom Kurs entfernt
+  4. CRV bis zur ersten Zone über dem Kurs mindestens MIN_CRV
+Die Liste ist ein Hinweis zur manuellen Prüfung. Es werden keine Orders erzeugt.
+Jeder Kandidat landet im Journal (data/dip_journal.csv); Entscheidung und Grund trägt
+der Nutzer von Hand ein, um später zu messen, ob das eigene Auge die Regel schlägt.
+"""
+from __future__ import annotations
+
+import csv
+import datetime as dt
+import logging
+import sys
+from dataclasses import asdict, dataclass, fields
+from pathlib import Path
+from typing import Optional
+
+import pandas as pd
+
+from . import market_data as md
+from .config import get_telegram_credentials
+from .notifier import send_telegram_message
+from .weekly_scan import DEFAULT_BENCHMARK, benchmark_for, load_universe_config, scan
+from .zones import Level, Zones, compute_zones
+
+logger = logging.getLogger(__name__)
+
+HIGH_LOOKBACK = 20      # Handelstage für das Referenzhoch
+DIP_MIN_PCT = 5.0       # Mindestabstand zum 20-Tage-Hoch in %
+ZONE_TOL_PCT = 1.5      # maximaler Abstand zur nächsten Zone in %
+MIN_CRV = 2.0
+STOP_LOOKBACK = 5       # Stop unter dem Tief der letzten 5 Tage ...
+ATR_PERIOD = 14
+STOP_ATR_BUFFER = 0.5   # ... und unter der Zone, jeweils minus 0,5 ATR
+
+JOURNAL_PATH = Path(__file__).resolve().parent.parent / "data" / "dip_journal.csv"
+
+
+@dataclass(frozen=True)
+class DipCandidate:
+    date: str
+    symbol: str
+    name: str
+    close: float
+    high20: float
+    dip_pct: float
+    zone: str
+    zone_price: float
+    zone_dist_pct: float
+    stop: float
+    target_name: str
+    target: float
+    crv: float
+
+
+@dataclass(frozen=True)
+class DipResult:
+    candidates: list[DipCandidate]
+    funnel: dict[str, int]
+
+
+def atr(daily: pd.DataFrame, period: int = ATR_PERIOD) -> float:
+    prev_close = daily["Close"].shift()
+    tr = pd.concat(
+        [daily["High"] - daily["Low"], (daily["High"] - prev_close).abs(), (daily["Low"] - prev_close).abs()],
+        axis=1,
+    ).max(axis=1)
+    return float(tr.iloc[-period:].mean())
+
+
+def nearest_zone(zones: Zones) -> Optional[Level]:
+    """Level with the smallest absolute distance to the close."""
+    if not zones.levels:
+        return None
+    return min(zones.levels, key=lambda l: abs(l.price / zones.close - 1))
+
+
+def evaluate_symbol(symbol: str, name: str, daily: pd.DataFrame) -> tuple[Optional[DipCandidate], str]:
+    """Return (candidate or None, stage at which it dropped out: 'dip' | 'zone' | 'crv' | 'ok')."""
+    close = float(daily["Close"].iloc[-1])
+    high20 = float(daily["High"].iloc[-HIGH_LOOKBACK:].max())
+    dip_pct = (1 - close / high20) * 100
+    if dip_pct < DIP_MIN_PCT:
+        return None, "dip"
+
+    zones = compute_zones(daily)
+    zone = nearest_zone(zones)
+    if zone is None or abs(zone.price / close - 1) * 100 > ZONE_TOL_PCT:
+        return None, "zone"
+
+    # first level above both the close and the support zone (a zone just above the close is the entry zone itself)
+    ref = max(close, zone.price)
+    above = sorted((l for l in zones.levels if l.price > ref), key=lambda l: l.price)
+    if above:
+        target_name, target = above[0].name, above[0].price
+    else:
+        target_name, target = "20-Tage-Hoch", high20
+    low = float(daily["Low"].iloc[-STOP_LOOKBACK:].min())
+    stop = min(low, zone.price) - STOP_ATR_BUFFER * atr(daily)
+    risk = close - stop
+    crv = (target - close) / risk if risk > 0 else 0.0
+    if crv < MIN_CRV:
+        return None, "crv"
+
+    cand = DipCandidate(
+        date=f"{daily.index[-1]:%Y-%m-%d}", symbol=symbol, name=name, close=round(close, 2),
+        high20=round(high20, 2), dip_pct=round(dip_pct, 1), zone=zone.name,
+        zone_price=round(zone.price, 2), zone_dist_pct=round((zone.price / close - 1) * 100, 1),
+        stop=round(stop, 2), target_name=target_name, target=round(target, 2), crv=round(crv, 1),
+    )
+    return cand, "ok"
+
+
+def dip_scan(
+    data: dict[str, pd.DataFrame], names: dict[str, str], today: Optional[dt.date] = None
+) -> DipResult:
+    today = today or dt.date.today()
+    rows = scan(data, names, today)
+    funnel = {"Universum": len(rows), "Phase 2 + RS": 0, "Rücksetzer": 0, "an Zone": 0, "CRV": 0}
+    candidates: list[DipCandidate] = []
+    for row in rows:
+        if not row.candidate:
+            continue
+        funnel["Phase 2 + RS"] += 1
+        daily = data[row.symbol]
+        daily = daily[daily.index <= pd.Timestamp(today)]
+        try:
+            cand, stage = evaluate_symbol(row.symbol, row.name, daily)
+        except ValueError as exc:
+            logger.warning("%s: %s", row.symbol, exc)
+            continue
+        passed = {"dip": 0, "zone": 1, "crv": 2, "ok": 3}[stage]
+        for i, key in enumerate(("Rücksetzer", "an Zone", "CRV")):
+            if passed > i:
+                funnel[key] += 1
+        if cand:
+            candidates.append(cand)
+    candidates.sort(key=lambda c: -c.crv)
+    return DipResult(candidates, funnel)
+
+
+def format_message(result: DipResult, issues: list[md.DataIssue], today: dt.date) -> str:
+    c = result.candidates
+    lines = [f"📉 *Dip-Liste* {today:%d.%m.%Y} – {len(c)} Kandidat(en)"]
+    for x in c:
+        lines.append(
+            f"• *{x.name}* ({x.symbol}) {x.close:.2f} · {x.dip_pct:.1f} % unter 20-T-Hoch · "
+            f"{x.zone} {x.zone_price:.2f} ({x.zone_dist_pct:+.1f} %)\n"
+            f"  Stop {x.stop:.2f} · Ziel {x.target_name} {x.target:.2f} · CRV {x.crv:.1f}"
+        )
+    if not c:
+        lines.append("Keine Werte erfüllen alle Regeln.")
+    lines.append("Trichter: " + " → ".join(f"{k} {v}" for k, v in result.funnel.items()))
+    problems = md.format_issues(issues).replace("_", " ")
+    if problems:
+        lines.append("\n" + problems)
+    lines.append("\nKeine Anlageberatung. Nächster Schritt: im Chart prüfen, Entscheidung im Journal eintragen.")
+    return "\n".join(lines)
+
+
+JOURNAL_COLUMNS = [f.name for f in fields(DipCandidate)] + ["decision", "reason"]
+
+
+def append_journal(candidates: list[DipCandidate], path: Path = JOURNAL_PATH) -> int:
+    """Append new (date, symbol) rows; existing rows and manual entries stay untouched."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    existing: set[tuple[str, str]] = set()
+    if path.exists():
+        with open(path, newline="", encoding="utf-8") as f:
+            existing = {(r["date"], r["symbol"]) for r in csv.DictReader(f)}
+    new = [c for c in candidates if (c.date, c.symbol) not in existing]
+    write_header = not path.exists() or path.stat().st_size == 0
+    with open(path, "a", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=JOURNAL_COLUMNS)
+        if write_header:
+            w.writeheader()
+        for c in new:
+            w.writerow({**asdict(c), "decision": "", "reason": ""})
+    return len(new)
+
+
+def run() -> int:
+    today = dt.date.today()
+    names = load_universe_config()
+    symbols = list(names)
+    for bench in {benchmark_for(s) for s in symbols} | {DEFAULT_BENCHMARK}:
+        if bench not in symbols:
+            symbols.append(bench)
+    data, issues = md.load_universe(symbols)
+    result = dip_scan(data, names, today)
+    message = format_message(result, issues, today)
+    print(message)
+    added = append_journal(result.candidates)
+    logger.info("Journal: %d neue Zeile(n)", added)
+
+    token, chat_id = get_telegram_credentials()
+    if token and chat_id:
+        send_telegram_message(token, chat_id, message)
+    else:
+        logger.warning("TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID nicht gesetzt, nur Konsolenausgabe")
+    return 0
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    sys.exit(run())
