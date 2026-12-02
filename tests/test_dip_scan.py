@@ -39,7 +39,7 @@ def test_candidate_when_close_sits_on_a_zone_with_room_above(monkeypatch):
     daily = bars(uptrend_then_dip(0.08))
     close = float(daily["Close"].iloc[-1])
     zs = d.compute_zones(daily)
-    fake = d.Zones(close, zs.move_start, [d.Level("Jahr POC", close * 1.004), d.Level("Jahr VAH", close * 1.12)])
+    fake = d.Zones(close, zs.move_start, [d.Level("Jahr POC", close * 0.996), d.Level("Jahr VAH", close * 1.12)])
     monkeypatch.setattr(d, "compute_zones", lambda _df: fake)
     cand, stage = d.evaluate_symbol("X", "X", daily)
     assert stage == "ok" and cand is not None
@@ -73,7 +73,7 @@ def test_dip_scan_funnel_counts(monkeypatch):
 
 def test_message_without_candidates():
     msg = d.format_message(d.DipResult([], {"Universum": 3}), [], TODAY)
-    assert "0 Kandidat" in msg and "Keine Werte" in msg
+    assert "kein Wert" in msg
 
 
 def cand(symbol="AAA", date="2026-11-27"):
@@ -83,14 +83,14 @@ def cand(symbol="AAA", date="2026-11-27"):
 def test_journal_is_idempotent_and_keeps_manual_entries(tmp_path):
     path = tmp_path / "j.csv"
     assert d.append_journal([cand("AAA"), cand("BBB")], path) == 2
-    rows = list(csv.DictReader(open(path, encoding="utf-8")))
+    rows = list(csv.DictReader(open(path, encoding="utf-8-sig"), delimiter=";"))
     rows[0]["decision"] = "skip"
     with open(path, "w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=d.JOURNAL_COLUMNS)
+        w = csv.DictWriter(f, fieldnames=d.JOURNAL_COLUMNS, delimiter=";")
         w.writeheader()
         w.writerows(rows)
     assert d.append_journal([cand("AAA"), cand("CCC")], path) == 1
-    out = list(csv.DictReader(open(path, encoding="utf-8")))
+    out = list(csv.DictReader(open(path, encoding="utf-8-sig"), delimiter=";"))
     assert [r["symbol"] for r in out] == ["AAA", "BBB", "CCC"]
     assert out[0]["decision"] == "skip"
 
@@ -110,7 +110,7 @@ def test_telegram_error_log_does_not_leak_token(monkeypatch, caplog):
 def test_message_lists_near_misses_separately():
     near = d.DipCandidate("2026-11-27", "BBB", "Bbb", 100, 110, 9.1, "Jahr POC", 100.5, 0.5, 95, "Jahr VAH", 104, 0.8)
     msg = d.format_message(d.DipResult([], {"Universum": 3}, (near,)), [], TODAY)
-    assert "Knapp verfehlt" in msg and "Bbb" in msg and "0 Kandidat" in msg
+    assert "Knapp verfehlt: Bbb 0,8" in msg and "kein Wert" in msg
 
 
 def test_cluster_levels_close_above_are_skipped_as_target(monkeypatch):
@@ -118,10 +118,33 @@ def test_cluster_levels_close_above_are_skipped_as_target(monkeypatch):
     close = float(daily["Close"].iloc[-1])
     one_atr = d.atr(daily)
     fake = d.Zones(close, daily.index[0], [
-        d.Level("30-W-Linie", close * 1.003),                  # entry zone
-        d.Level("Jahr POC", close * 1.003 + 0.3 * one_atr),    # same cluster, no target
-        d.Level("Jahr VAH", close * 1.003 + 8 * one_atr),      # real target
+        d.Level("30-W-Linie", close * 0.997),                  # support zone
+        d.Level("Jahr POC", close + 0.3 * one_atr),            # same cluster, no target
+        d.Level("Jahr VAH", close + 8 * one_atr),              # real target
     ])
     monkeypatch.setattr(d, "compute_zones", lambda _df: fake)
     cand, stage = d.evaluate_symbol("X", "X", daily)
     assert cand is not None and cand.target_name == "Jahr VAH"
+
+
+def test_zone_above_close_is_resistance_not_support(monkeypatch):
+    daily = bars(uptrend_then_dip(0.08))
+    close = float(daily["Close"].iloc[-1])
+    fake = d.Zones(close, daily.index[0], [d.Level("Jahr VAH", close * 1.011), d.Level("Bewegung VAH", close * 1.2)])
+    monkeypatch.setattr(d, "compute_zones", lambda _df: fake)
+    cand, stage = d.evaluate_symbol("X", "X", daily)
+    assert cand is None and stage == "zone"
+
+
+def test_journal_uses_semicolon_and_decimal_comma(tmp_path):
+    path = tmp_path / "j.csv"
+    d.append_journal([cand("AAA")], path)
+    text = path.read_text(encoding="utf-8-sig")
+    assert text.splitlines()[0].startswith("date;symbol;")
+    assert ";9,1;" in text
+
+
+def test_message_shows_candidate_block_in_german_format():
+    msg = d.format_message(d.DipResult([cand()], {"a": 36, "b": 12, "c": 8, "d": 6, "e": 1}), [], TODAY)
+    assert "🟢 *Aaa* `AAA` – CRV 3,0" in msg and "Stop 95,00 (-5,0 %)" in msg
+    assert "36 Werte → 12 im Trend" in msg

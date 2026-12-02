@@ -20,10 +20,12 @@ Gleiches Image, anderer Befehl (Aufgabenplaner Mo–Fr 22:30 Uhr, nach US-Börse
 `docker run --rm --env-file .env -v /volume1/docker/trading-bot/data:/app/data trading-bot python -m src.dip_scan`
 
 Regeln (fest, nicht nachjustieren): Phase 2 + RS > 0, mindestens 5 % unter dem 20-Tage-Hoch,
-höchstens 1,5 % von einer Zone entfernt, CRV >= 2:1 bis zur ersten Zone darüber.
+eine Zone auf oder bis 1,5 % unter dem Kurs (Boden, keine Decke), CRV >= 2:1 bis zur ersten Zone darüber.
 Stop = min(Tief der letzten 5 Tage, Zone) minus 0,5 ATR. Ziel = erste Zone, die mehr als 1 ATR über Kurs und Stützzone liegt.
-Jeder Kandidat wird in `data/dip_journal.csv` eingetragen. Spalten `decision` und `reason`
-trägst du von Hand ein (genommen / verworfen + Grund). Bereits eingetragene Zeilen bleiben erhalten.
+Jeder Kandidat wird in `data/dip_journal.csv` eingetragen (Semikolon, Dezimalkomma: öffnet
+direkt in Excel/LibreOffice). Öffnen am PC über die Netzwerkfreigabe `\\KNAS\docker\trading-bot\data`.
+In `decision` trägst du `genommen`, `verworfen` oder `Regelfehler` ein, in `reason` den Grund in
+einem Satz. Speichern als CSV (Trennzeichen Semikolon). Bereits eingetragene Zeilen bleiben erhalten.
 
 ## Offen
 - Herzschlag/Fehlermeldung bei ausgefallenem Lauf (Schritt 5 im Bauplan).

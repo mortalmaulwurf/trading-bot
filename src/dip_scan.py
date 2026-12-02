@@ -6,7 +6,7 @@ Alle Schwellen sind vor dem ersten Lauf festgelegt und werden nicht nachjustiert
 Filterkette (jede Stufe wird gezählt, damit sichtbar bleibt, wo Kandidaten ausfallen):
   1. Phase 2 und relative Stärke > 0 (Wochen-Scan)
   2. Kurs mindestens DIP_MIN_PCT unter dem 20-Tage-Hoch
-  3. Eine Zone liegt höchstens ZONE_TOL_PCT vom Kurs entfernt
+  3. Eine Zone liegt auf oder unter dem Kurs, höchstens ZONE_TOL_PCT tiefer (Boden, keine Decke)
   4. CRV bis zur ersten Zone über dem Kurs mindestens MIN_CRV
 Die Liste ist ein Hinweis zur manuellen Prüfung. Es werden keine Orders erzeugt.
 Werte, die nur am CRV scheitern, erscheinen als „Knapp verfehlt" (nur Info, nicht im Journal).
@@ -78,11 +78,14 @@ def atr(daily: pd.DataFrame, period: int = ATR_PERIOD) -> float:
     return float(tr.iloc[-period:].mean())
 
 
-def nearest_zone(zones: Zones) -> Optional[Level]:
-    """Level with the smallest absolute distance to the close."""
-    if not zones.levels:
-        return None
-    return min(zones.levels, key=lambda l: abs(l.price / zones.close - 1))
+def support_zone(zones: Zones) -> Optional[Level]:
+    """Highest level at or below the close, at most ZONE_TOL_PCT lower.
+
+    A level above the close is resistance (price already fell through it), never support.
+    """
+    floor = zones.close * (1 - ZONE_TOL_PCT / 100)
+    below = [l for l in zones.levels if floor <= l.price <= zones.close]
+    return max(below, key=lambda l: l.price) if below else None
 
 
 def evaluate_symbol(symbol: str, name: str, daily: pd.DataFrame) -> tuple[Optional[DipCandidate], str]:
@@ -97,14 +100,14 @@ def evaluate_symbol(symbol: str, name: str, daily: pd.DataFrame) -> tuple[Option
         return None, "dip"
 
     zones = compute_zones(daily)
-    zone = nearest_zone(zones)
-    if zone is None or abs(zone.price / close - 1) * 100 > ZONE_TOL_PCT:
+    zone = support_zone(zones)
+    if zone is None:
         return None, "zone"
 
     # Target = first level more than TARGET_MIN_ATR above both close and support zone; levels closer than
     # that belong to the same cluster as the entry zone and are not a real target.
     day_atr = atr(daily)
-    ref = max(close, zone.price) + TARGET_MIN_ATR * day_atr
+    ref = close + TARGET_MIN_ATR * day_atr
     above = sorted((l for l in zones.levels if l.price > ref), key=lambda l: l.price)
     if above:
         target_name, target = above[0].name, above[0].price
@@ -155,33 +158,44 @@ def dip_scan(
     return DipResult(candidates, funnel, tuple(near))
 
 
+def _n(x: float, digits: int = 2) -> str:
+    """German number format: 1234.5 -> 1234,50."""
+    return f"{x:.{digits}f}".replace(".", ",")
+
+
+def _pct(a: float, b: float) -> str:
+    return f"{(a / b - 1) * 100:+.1f} %".replace(".", ",")
+
+
 def format_message(result: DipResult, issues: list[md.DataIssue], today: dt.date) -> str:
     c = result.candidates
-    lines = [f"📉 *Dip-Liste* {today:%d.%m.%Y} – {len(c)} Kandidat(en)"]
-    for x in c:
-        lines.append(
-            f"• *{x.name}* ({x.symbol}) {x.close:.2f} · {x.dip_pct:.1f} % unter 20-T-Hoch · "
-            f"{x.zone} {x.zone_price:.2f} ({x.zone_dist_pct:+.1f} %)\n"
-            f"  Stop {x.stop:.2f} · Ziel {x.target_name} {x.target:.2f} · CRV {x.crv:.1f}"
-        )
+    lines = [f"📉 *Dip-Liste {today:%d.%m.%Y}*", ""]
     if not c:
-        lines.append("Keine Werte erfüllen alle Regeln.")
+        lines.append("Heute kein Wert, der alle Regeln erfüllt.")
+    for x in c:
+        lines += [
+            f"🟢 *{x.name}* `{x.symbol}` – CRV {_n(x.crv, 1)}",
+            f"Kurs {_n(x.close)} ({_n(x.dip_pct, 1)} % unter Hoch)",
+            f"Boden {_n(x.zone_price)} ({x.zone})",
+            f"Stop {_n(x.stop)} ({_pct(x.stop, x.close)})",
+            f"Ziel {_n(x.target)} ({_pct(x.target, x.close)}, {x.target_name})",
+            "",
+        ]
     if result.near_misses:
-        lines.append(f"\n*Knapp verfehlt* (CRV unter {MIN_CRV:.0f}:1, nur zur Info):")
-        for x in result.near_misses:
-            lines.append(
-                f"• {x.name} ({x.symbol}) {x.close:.2f} · {x.zone} {x.zone_price:.2f} · "
-                f"Stop {x.stop:.2f} · Ziel {x.target_name} {x.target:.2f} · CRV {x.crv:.1f}"
-            )
-    lines.append("Trichter: " + " → ".join(f"{k} {v}" for k, v in result.funnel.items()))
+        lines.append("Knapp verfehlt: " + ", ".join(f"{x.name} {_n(x.crv, 1)}" for x in result.near_misses))
+    f = list(result.funnel.values())
+    if len(f) == 5:
+        lines.append(f"Trichter: {f[0]} Werte → {f[1]} im Trend → {f[2]} im Rücksetzer → "
+                     f"{f[3]} am Boden → {f[4]} mit CRV ≥ {MIN_CRV:.0f}")
     problems = md.format_issues(issues).replace("_", " ")
     if problems:
-        lines.append("\n" + problems)
-    lines.append("\nKeine Anlageberatung. Nächster Schritt: im Chart prüfen, Entscheidung im Journal eintragen.")
+        lines.append(problems)
+    lines.append("_Keine Anlageberatung. Im Chart prüfen, dann im Journal eintragen._")
     return "\n".join(lines)
 
 
 JOURNAL_COLUMNS = [f.name for f in fields(DipCandidate)] + ["decision", "reason"]
+JOURNAL_DELIMITER = ";"  # German Excel/LibreOffice open this directly; numbers use decimal comma
 
 
 def append_journal(candidates: list[DipCandidate], path: Path = JOURNAL_PATH) -> int:
@@ -189,16 +203,17 @@ def append_journal(candidates: list[DipCandidate], path: Path = JOURNAL_PATH) ->
     path.parent.mkdir(parents=True, exist_ok=True)
     existing: set[tuple[str, str]] = set()
     if path.exists():
-        with open(path, newline="", encoding="utf-8") as f:
-            existing = {(r["date"], r["symbol"]) for r in csv.DictReader(f)}
+        with open(path, newline="", encoding="utf-8-sig") as f:
+            existing = {(r["date"], r["symbol"]) for r in csv.DictReader(f, delimiter=JOURNAL_DELIMITER)}
     new = [c for c in candidates if (c.date, c.symbol) not in existing]
     write_header = not path.exists() or path.stat().st_size == 0
-    with open(path, "a", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=JOURNAL_COLUMNS)
+    with open(path, "a", newline="", encoding="utf-8-sig" if write_header else "utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=JOURNAL_COLUMNS, delimiter=JOURNAL_DELIMITER)
         if write_header:
             w.writeheader()
         for c in new:
-            w.writerow({**asdict(c), "decision": "", "reason": ""})
+            row = {k: (str(v).replace(".", ",") if isinstance(v, float) else v) for k, v in asdict(c).items()}
+            w.writerow({**row, "decision": "", "reason": ""})
     return len(new)
 
 
