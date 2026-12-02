@@ -93,6 +93,11 @@ svg .hit{cursor:help}
 .st{font-size:12px;padding:3px 8px;border-radius:999px;border:1px solid var(--ln);white-space:nowrap}
 .st.neu{color:var(--ac);border-color:var(--ac)}.st.aus{color:#F5B84B;border-color:#F5B84B}
 .tagx{margin-left:6px;font-size:11px;padding:1px 6px;border-radius:4px;background:var(--ln);color:var(--mu)}
+.tgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.tgrid label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mu)}
+.tgrid input{height:40px;background:var(--bg);border:1px solid var(--ln);border-radius:8px;padding:0 10px;min-width:0;font-family:var(--mono)}
+.tchk{font-size:13px;padding:7px 10px;border-radius:8px;margin-top:6px}
+.tchk.ok{background:rgba(61,220,151,.10);color:var(--ac)}.tchk.no{background:rgba(255,107,94,.12);color:var(--rd)}.tchk.info{background:rgba(245,184,75,.12);color:#F5B84B}
 [hidden]{display:none!important}
 @media (max-width:760px){
  header{padding:12px 16px}.wrap{padding:12px 12px 32px}
@@ -151,6 +156,21 @@ svg .hit{cursor:help}
    <div class="btns"><button class="btn pri" data-d="genommen">Genommen</button><button class="btn" data-d="verworfen">Verworfen</button></div>
   </section>
   <section class="card"><div class="cap">Risiko (Regeln)</div><div id="risk"></div></section>
+  <section class="card" id="turbo" hidden>
+   <div class="cap">Mit Turbo umsetzen (Knock-out long)</div>
+   <p class="mu" style="font-size:12px;margin:-4px 0 10px">Werte vom Produkt eintragen (Produktseite beim Broker). Einstieg und Stop kommen vom Signal. Rechenhilfe, keine Orders.</p>
+   <div class="tgrid">
+    <label>KO-Schwelle<input id="t-ko" inputmode="decimal" placeholder="Basiswert"></label>
+    <label>Bezugsverhältnis<input id="t-ratio" inputmode="decimal" placeholder="z. B. 0,1"></label>
+    <label>Briefkurs €<input id="t-ask" inputmode="decimal" placeholder="leer = berechnet"></label>
+    <label id="t-fx-l">EUR/USD<input id="t-fx" inputmode="decimal"></label>
+    <label>Gebühr je Order €<input id="t-fee" inputmode="decimal"></label>
+    <label>Spread je Stück €<input id="t-spread" inputmode="decimal"></label>
+    <label>Finanzierung % p.a.<input id="t-rate" inputmode="decimal"></label>
+    <label>Haltedauer Tage<input id="t-days" inputmode="numeric"></label>
+   </div>
+   <div id="t-out" class="num" style="margin-top:12px"></div>
+  </section>
   <section class="card"><div class="cap">Wochen-Scan · relative Stärke</div><div class="mu" style="font-size:12px;margin:-4px 0 6px">Wert anklicken für Chart und Marken</div><div id="weekly"></div></section>
   <details class="card glossary"><summary style="cursor:pointer;color:var(--tx)">Begriffe</summary>
    <p><b>30-W-Linie:</b> Durchschnitt der letzten 30 Wochenschlusskurse. Kurs darüber und Linie steigend = Aufwärtstrend (Phase 2 nach Weinstein).</p>

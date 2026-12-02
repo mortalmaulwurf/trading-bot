@@ -211,6 +211,7 @@ function renderSelected() {
     $("levels").replaceChildren(); $("ladder").replaceChildren(); $("why").hidden = true;
     $("decide").hidden = true;
     $("risk").replaceChildren(...riskRows(null));
+    $("turbo").hidden = true;
     return;
   }
   const trade = it.kind === "trade", f3 = it.kind === "f3";
@@ -255,6 +256,8 @@ function renderSelected() {
     document.querySelectorAll("#decide [data-d]").forEach((b) => b.classList.toggle("on", b.dataset.d === row.decision));
   }
   $("risk").replaceChildren(...riskRows(f3 || trade ? it : null));
+  $("turbo").hidden = !(f3 && it.status !== "ausstieg") && !(trade && it.status === "kandidat");
+  if (!$("turbo").hidden && typeof turbo === "function") { tFields(it); turbo(it); }
   document.querySelectorAll("[data-pick]").forEach((el) => el.classList.toggle("sel", el.dataset.pick === `${it.kind}:${it.symbol}`));
 }
 
@@ -419,3 +422,78 @@ let rz; addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() 
   }
   show(location.hash === "#journal" ? "journal" : "today");
 })();
+
+// ---------- turbo calculator ----------
+// Long knock-out on the signal: entry = signal close, stop = signal stop, sizing for the fixed risk.
+// Assumptions: delta 1, constant premium, stop executed at the level (gaps can be worse).
+const T_KEY = "turbo-v1";
+const T_DEF = { fee: "1", spread: "0,01", rate: "6", days: "14", fx: "1,16" };
+let tStore = { global: { ...T_DEF }, sym: {} };
+try { tStore = { ...tStore, ...JSON.parse(localStorage.getItem(T_KEY) || "{}") }; } catch (e) { /* storage unavailable */ }
+const tSave = () => { try { localStorage.setItem(T_KEY, JSON.stringify(tStore)); } catch (e) { /* storage unavailable */ } };
+const num = (v) => { const t = String(v || "").trim().replace(/\s/g, ""); if (!t) return NaN;
+  const n = Number(t.includes(",") ? t.replace(/\./g, "").replace(",", ".") : t); return isFinite(n) ? n : NaN; };
+
+function tFields(it) {
+  const g = tStore.global, p = tStore.sym[it.symbol] || {};
+  $("t-ko").value = p.ko || ""; $("t-ratio").value = p.ratio || ""; $("t-ask").value = p.ask || "";
+  $("t-fee").value = g.fee; $("t-spread").value = g.spread; $("t-rate").value = g.rate; $("t-days").value = g.days; $("t-fx").value = g.fx;
+  $("t-fx-l").hidden = it.currency === "EUR";
+}
+
+function turbo(it) {
+  const box = $("t-out");
+  const fx = it.currency === "EUR" ? 1 : num($("t-fx").value);
+  const ko = num($("t-ko").value), ratio = num($("t-ratio").value);
+  const fee = num($("t-fee").value) || 0, spr = num($("t-spread").value) || 0;
+  const rate = (num($("t-rate").value) || 0) / 100, days = num($("t-days").value) || 0;
+  const risk = state.snap.rules.risk_per_trade_eur, costCap = risk / 5;
+  const entry = it.kind === "f3" && it.entry ? it.entry : it.close, stop = it.stop;
+  const row = (a, b, cls) => h("div", { class: "kv" }, h("span", { class: "mu", text: a }), h("span", { class: cls || "", text: b }));
+  const chk = (cls, text) => h("div", { class: `tchk ${cls}`, text });
+  if (!(ko > 0) || !(ratio > 0) || !(fx > 0)) { box.replaceChildren(chk("info", "KO-Schwelle und Bezugsverhältnis eintragen, dann rechnet die Karte.")); return; }
+  if (ko >= stop) { box.replaceChildren(chk("no", `Die KO-Schwelle (${de(ko)}) muss unter dem Stop (${de(stop)}) liegen, sonst ist das Produkt vor dem Stop wertlos.`)); return; }
+  const fair = (entry - ko) * ratio / fx;
+  const ask = num($("t-ask").value) > 0 ? num($("t-ask").value) : fair;
+  const lossPer = (entry - stop) * ratio / fx + spr;                   // EUR per certificate at the stop
+  const n = Math.max(0, Math.floor((risk - 2 * fee) / lossPer));
+  const invest = n * ask + fee;
+  const stopProd = ask - (entry - stop) * ratio / fx;
+  const lossEur = n * lossPer + 2 * fee;
+  const koDist = entry - ko, stopDist = entry - stop;
+  const fin = n * ko * ratio / fx * rate * days / 365;                 // strike drifts up by the financing rate
+  const costs = 2 * fee + n * spr + fin;
+  const lev = ask > 0 ? entry * ratio / fx / ask : NaN;
+  // comparison: the share itself, as a fraction
+  const shareRisk = (entry - stop) / fx, frac = risk / shareRisk, fracVal = frac * entry / fx;
+  if (n < 1) { box.replaceChildren(chk("no", `Ein Stück verliert am Stop schon ${de(lossPer + 2 * fee)} € inklusive Gebühren (Limit ${de(risk, 0)} €). Produkt mit kleinerem Bezugsverhältnis wählen.`)); return; }
+  const out = [
+    row("Stückzahl", String(n), "b"),
+    row("Einsatz", `${de(invest)} €`),
+    row("Hebel", `${de(lev, 1)}×`),
+    row("Stop im Produkt", `${de(stopProd)} €`, "rd"),
+    row("Verlust am Stop", `−${de(lossEur)} €`, "rd"),
+    row("Worst Case (KO durch Kurslücke)", `−${de(invest)} €`, "rd"),
+    row(`Kosten ${days} Tage`, `${de(costs)} €`),
+    h("div", { class: "mu", style: "font-size:12px;text-align:right;margin-top:-4px", text: `Gebühren ${de(2 * fee)} · Spread ${de(n * spr)} · Finanzierung ${de(fin)}` }),
+  ];
+  out.push(koDist >= 2 * stopDist
+    ? chk("ok", `KO ${de(koDist / entry * 100, 1)} % entfernt, Stop ${de(stopDist / entry * 100, 1)} %: genug Puffer für Kurslücken.`)
+    : chk("info", `KO nur ${de(koDist / entry * 100, 1)} % entfernt bei Stop ${de(stopDist / entry * 100, 1)} %. Mindestens doppelter Stop-Abstand empfohlen, sonst droht bei einer Lücke der Totalverlust.`));
+  out.push(costs <= costCap
+    ? chk("ok", `Kosten ${de(costs)} € liegen unter deiner Grenze von ${de(costCap)} € (ein Fünftel des Risikos).`)
+    : chk("no", `Kosten ${de(costs)} € über deiner Grenze von ${de(costCap)} € (ein Fünftel des Risikos).`));
+  if (Math.abs(ask - fair) > 0.05 * fair) out.push(chk("info", `Briefkurs weicht ${de((ask / fair - 1) * 100, 1)} % vom rechnerischen Wert ${de(fair)} € ab. Stimmen KO und Bezugsverhältnis?`));
+  out.push(h("div", { class: "mu", style: "font-size:12px;margin-top:8px", text:
+    `Zum Vergleich als Aktie: ${de(frac, 2)} Stück ≈ ${de(fracVal, 0)} € Einsatz für dasselbe Risiko (nur mit Bruchstücken).` }));
+  box.replaceChildren(...out);
+}
+
+["t-ko", "t-ratio", "t-ask"].forEach((id) => $(id).addEventListener("input", () => {
+  const it = state.sel; if (!it) return;
+  tStore.sym[it.symbol] = { ko: $("t-ko").value, ratio: $("t-ratio").value, ask: $("t-ask").value }; tSave(); turbo(it);
+}));
+["t-fee", "t-spread", "t-rate", "t-days", "t-fx"].forEach((id) => $(id).addEventListener("input", () => {
+  tStore.global = { fee: $("t-fee").value, spread: $("t-spread").value, rate: $("t-rate").value, days: $("t-days").value, fx: $("t-fx").value };
+  tSave(); if (state.sel) turbo(state.sel);
+}));
