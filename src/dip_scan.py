@@ -21,7 +21,7 @@ import logging
 import sys
 from dataclasses import asdict, dataclass, fields
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 import pandas as pd
 
@@ -41,6 +41,20 @@ STOP_LOOKBACK = 5       # Stop unter dem Tief der letzten 5 Tage ...
 ATR_PERIOD = 14
 TARGET_MIN_ATR = 1.0    # Zonen näher als 1 ATR über Kurs/Stützzone zählen nicht als Ziel
 STOP_ATR_BUFFER = 0.5   # ... und unter der Zone, jeweils minus 0,5 ATR
+
+
+
+@dataclass(frozen=True)
+class DipRules:
+    """The fixed rule set; the backtest varies single fields for the plateau check only."""
+    dip_min_pct: float = DIP_MIN_PCT
+    zone_tol_pct: float = ZONE_TOL_PCT
+    min_crv: float = MIN_CRV
+    target_min_atr: float = TARGET_MIN_ATR
+    stop_atr_buffer: float = STOP_ATR_BUFFER
+
+
+RULES = DipRules()
 
 JOURNAL_PATH = Path(__file__).resolve().parent.parent / "data" / "dip_journal.csv"
 
@@ -78,17 +92,23 @@ def atr(daily: pd.DataFrame, period: int = ATR_PERIOD) -> float:
     return float(tr.iloc[-period:].mean())
 
 
-def support_zone(zones: Zones) -> Optional[Level]:
+def support_zone(zones: Zones, tol_pct: float = ZONE_TOL_PCT) -> Optional[Level]:
     """Highest level at or below the close, at most ZONE_TOL_PCT lower.
 
     A level above the close is resistance (price already fell through it), never support.
     """
-    floor = zones.close * (1 - ZONE_TOL_PCT / 100)
+    floor = zones.close * (1 - tol_pct / 100)
     below = [l for l in zones.levels if floor <= l.price <= zones.close]
     return max(below, key=lambda l: l.price) if below else None
 
 
-def evaluate_symbol(symbol: str, name: str, daily: pd.DataFrame) -> tuple[Optional[DipCandidate], str]:
+def evaluate_symbol(
+    symbol: str,
+    name: str,
+    daily: pd.DataFrame,
+    rules: DipRules = RULES,
+    zones_fn: Callable[[pd.DataFrame], Zones] = None,  # type: ignore[assignment]
+) -> tuple[Optional[DipCandidate], str]:
     """Return (candidate, stage). Stage is 'dip' | 'zone' | 'crv' | 'ok'.
 
     The candidate is None for 'dip' and 'zone'; for 'crv' it is filled (a near miss), for 'ok' it is a hit.
@@ -96,25 +116,25 @@ def evaluate_symbol(symbol: str, name: str, daily: pd.DataFrame) -> tuple[Option
     close = float(daily["Close"].iloc[-1])
     high20 = float(daily["High"].iloc[-HIGH_LOOKBACK:].max())
     dip_pct = (1 - close / high20) * 100
-    if dip_pct < DIP_MIN_PCT:
+    if dip_pct < rules.dip_min_pct:
         return None, "dip"
 
-    zones = compute_zones(daily)
-    zone = support_zone(zones)
+    zones = (zones_fn or compute_zones)(daily)
+    zone = support_zone(zones, rules.zone_tol_pct)
     if zone is None:
         return None, "zone"
 
     # Target = first level more than TARGET_MIN_ATR above both close and support zone; levels closer than
     # that belong to the same cluster as the entry zone and are not a real target.
     day_atr = atr(daily)
-    ref = close + TARGET_MIN_ATR * day_atr
+    ref = close + rules.target_min_atr * day_atr
     above = sorted((l for l in zones.levels if l.price > ref), key=lambda l: l.price)
     if above:
         target_name, target = above[0].name, above[0].price
     else:
         target_name, target = "20-Tage-Hoch", high20
     low = float(daily["Low"].iloc[-STOP_LOOKBACK:].min())
-    stop = min(low, zone.price) - STOP_ATR_BUFFER * day_atr
+    stop = min(low, zone.price) - rules.stop_atr_buffer * day_atr
     risk = close - stop
     crv = (target - close) / risk if risk > 0 else 0.0
     cand = DipCandidate(
@@ -123,7 +143,7 @@ def evaluate_symbol(symbol: str, name: str, daily: pd.DataFrame) -> tuple[Option
         zone_price=round(zone.price, 2), zone_dist_pct=round((zone.price / close - 1) * 100, 1),
         stop=round(stop, 2), target_name=target_name, target=round(target, 2), crv=round(crv, 1),
     )
-    return cand, ("ok" if crv >= MIN_CRV else "crv")
+    return cand, ("ok" if crv >= rules.min_crv else "crv")
 
 
 def dip_scan(

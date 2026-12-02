@@ -4,6 +4,7 @@
 #   ./update.sh          -> dip list
 #   ./update.sh weekly   -> weekly scan
 #   ./update.sh backtest -> F3 baseline backtest
+#   ./update.sh dip-backtest -> backtest of the dip-list rule against F3 (takes a while)
 #   ./update.sh web      -> (re)start the web dashboard on port 8787
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -30,7 +31,8 @@ case "${1:-dip}" in
   weekly)   cmd=(python -m src.weekly_scan) ;;
   dip)      cmd=(python -m src.dip_scan) ;;
   backtest) cmd=(python -m src.backtest) ;;
-  *) echo "Unbekannt: $1 (weekly | dip | backtest)"; exit 1 ;;
+  dip-backtest) cmd=(python -m src.dip_backtest) ;;
+  *) echo "Unbekannt: $1 (weekly | dip | backtest | dip-backtest | web)"; exit 1 ;;
 esac
 
 echo "== Lauf: ${cmd[*]} =="
