@@ -21,7 +21,7 @@ def test_compute_zones_returns_sorted_levels_with_all_names():
     p = 100 + np.cumsum(np.random.default_rng(1).normal(0.1, 1, 400))
     zs = z.compute_zones(bars(np.abs(p) + 50))
     names = {l.name for l in zs.levels}
-    assert {"Jahr POC", "Bewegung VAL", "AVWAP", "30-W-Linie"} <= names
+    assert {"Jahr POC", "Seit Tief VAL", "AVWAP", "30-W-Linie"} <= names
     prices = [l.price for l in zs.levels]
     assert prices == sorted(prices)
     assert all(l.price < zs.close for l in zs.below()) and all(l.price >= zs.close for l in zs.above())
@@ -47,4 +47,4 @@ def test_format_zones_lists_levels():
 def test_no_move_profile_when_price_sits_at_the_low():
     p = np.linspace(150, 100, 300)  # still falling: the low is the last bar
     names = {l.name for l in z.compute_zones(bars(p)).levels}
-    assert "AVWAP" not in names and "Bewegung POC" not in names
+    assert "AVWAP" not in names and "Seit Tief POC" not in names

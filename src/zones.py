@@ -67,7 +67,7 @@ def compute_zones(daily: pd.DataFrame) -> Zones:
     start = move_start(daily)
     move_df = daily[daily.index >= start]
 
-    levels = _profile_levels(year_df, "Jahr") + _profile_levels(move_df, "Bewegung")
+    levels = _profile_levels(year_df, "Jahr") + _profile_levels(move_df, "Seit Tief")
     if len(move_df) >= MIN_PROFILE_BARS:
         levels.append(Level("AVWAP", round(anchored_vwap(move_df), 4)))
     weekly_close = daily["Close"].resample("W-FRI").last().dropna()
