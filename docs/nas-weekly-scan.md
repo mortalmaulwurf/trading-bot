@@ -8,7 +8,7 @@ Der Scanner läuft als Container, der nur kurz startet, scannt und sich beendet.
 3. Bauen: `docker build -t trading-bot .`
 4. Testlauf: `docker run --rm --env-file .env -v /volume1/docker/trading-bot/data:/app/data trading-bot`
 5. Aufgabenplaner (DSM → Systemsteuerung → Aufgabenplaner → Benutzerdefiniertes Skript):
-   Sonntag 10:00 Uhr, Benutzer root, dasselbe `docker run`-Kommando wie in Schritt 4.
+   Samstag 09:00 Uhr, Benutzer root, dasselbe `docker run`-Kommando wie in Schritt 4.
 
 ## Prüfen
 - Nach dem ersten Lauf kommt eine Telegram-Nachricht und `data/weekly_scan.json` liegt vor.
