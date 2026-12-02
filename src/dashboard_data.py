@@ -81,8 +81,18 @@ def _candidate(c: dip.DipCandidate, daily: pd.DataFrame, status: str) -> dict[st
 
 
 def _weekly(row: ScanRow, daily: pd.DataFrame, today: dt.date) -> dict[str, Any]:
+    """Weekly-scan row plus chart data, so every trend stock can be opened on the page."""
     w = completed_weekly(daily, today)["Close"].iloc[-SPARK_WEEKS:]
-    return {**asdict(row), "spark": [round(float(x), 4) for x in w]}
+    close = float(daily["Close"].iloc[-1])
+    high20 = float(daily["High"].iloc[-dip.HIGH_LOOKBACK:].max())
+    zones = compute_zones(daily)
+    return {
+        **asdict(row), "spark": [round(float(x), 4) for x in w],
+        "last": round(close, 4), "currency": currency_for(row.symbol),
+        "dip_pct": round((1 - close / high20) * 100, 1),
+        "levels": [{"name": l.name, "price": l.price} for l in zones.levels],
+        "bars": _bars(daily), "profile": _profile(daily), "sma30w": _sma30w(daily),
+    }
 
 
 def build_snapshot(

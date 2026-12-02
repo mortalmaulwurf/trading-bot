@@ -37,11 +37,35 @@ async function api(path, opts) {
 
 const state = { snap: null, journal: [], sel: null, range: 126 };
 
-// ---------- chart ----------
-// Display names: "Seit Tief" = volume profile since the lowest low of the last ~6 months.
-const LEVEL_COLOR = { stop: "#FF6B5E", target: "#3DDC97", zone: "#3DDC97", sma: "#5B8DEF", other: "#8A949E" };
+// ---------- items and marks ----------
+// Two kinds of selectable items: "trade" (dip candidate or near miss, has stop/target/floor)
+// and "watch" (any stock from the weekly scan, chart and zones only).
+const COL = { stop: "#FF6B5E", target: "#3DDC97", zone: "#3DDC97", sma: "#5B8DEF", other: "#8A949E", price: "#E6EAEE" };
+const SAME = (a, b) => Math.abs(a - b) < 0.006 * Math.max(1, b / 100);
 
-// spread label y positions so tags never overlap (min gap in px), keeping order
+function tradeItem(c) { return { ...c, kind: "trade" }; }
+function watchItem(w) {
+  return { kind: "watch", symbol: w.symbol, name: w.name, close: w.last, currency: w.currency, dip_pct: w.dip_pct,
+    rs: w.rs, stage: w.stage, sma30: w.sma30, levels: w.levels, bars: w.bars, profile: w.profile, sma30w: w.sma30w };
+}
+
+// every horizontal mark once; zones on the same price as target/floor are merged into that mark
+function marks(it) {
+  const out = [{ name: "Kurs", sub: "", p: it.close, kind: "price" }];
+  const used = new Set();
+  if (it.kind === "trade") {
+    const extra = (p) => it.levels.filter((l, i) => SAME(l.price, p) && !used.has(i) && used.add(i)).map((l) => l.name);
+    out.push({ name: "Ziel", sub: extra(it.target).join(", "), p: it.target, kind: "target" });
+    out.push({ name: "Boden", sub: extra(it.zone_price).join(", "), p: it.zone_price, kind: "zone" });
+    out.push({ name: "Stop", sub: "", p: it.stop, kind: "stop" });
+  }
+  it.levels.forEach((l, i) => {
+    if (!used.has(i)) out.push({ name: l.name, sub: "", p: l.price, kind: l.name === "30-W-Linie" ? "sma" : "other" });
+  });
+  return out;
+}
+
+// ---------- chart ----------
 function spread(items, gap, top, bottom) {
   items.sort((a, b) => a.y - b.y);
   items.forEach((t, i) => { t.ty = Math.max(t.y, top, i ? items[i - 1].ty + gap : top); });
@@ -50,90 +74,77 @@ function spread(items, gap, top, bottom) {
   return items;
 }
 
-function drawChart(c) {
+function drawChart(it) {
   const box = $("chart");
   box.replaceChildren();
   const mobile = matchMedia("(max-width:760px)").matches;
+  const trade = it.kind === "trade";
   const W = mobile ? 420 : 900, H = mobile ? 250 : 380, VH = mobile ? 0 : 70;
-  const PR = mobile ? 0 : 90;          // volume profile
-  const LG = mobile ? 92 : 150;        // label gutter
+  const PR = mobile ? 0 : 80, LG = mobile ? 70 : 170;
   const plotW = W - PR - LG;
-  const bars = c.bars.slice(-state.range);
+  const bars = it.bars.slice(-state.range);
   if (!bars.length) return;
-  const lo = Math.min(...bars.map((b) => b.l), c.stop) * 0.99;
-  const hi = Math.max(...bars.map((b) => b.h), c.target) * 1.01;
+  const ms = marks(it);
+  const keyPrices = trade ? [it.stop, it.target] : [];
+  const lo = Math.min(...bars.map((b) => b.l), ...keyPrices) * 0.99;
+  const hi = Math.max(...bars.map((b) => b.h), ...keyPrices) * 1.01;
   const y = (p) => 8 + (H - 16) * (1 - (p - lo) / (hi - lo));
-  const step = plotW / bars.length;
-  const x = (i) => i * step + step / 2;
+  const step = plotW / bars.length, x = (i) => i * step + step / 2;
   const svg = s("svg", { viewBox: `0 0 ${W} ${H + VH}`, class: "chart", role: "img",
-    "aria-label": `Tageschart ${c.name}: Kurs ${de(c.close)}, Boden ${de(c.zone_price)}, Stop ${de(c.stop)}, Ziel ${de(c.target)}` });
+    "aria-label": `Tageschart ${it.name}, Kurs ${de(it.close)}` + (trade ? `, Boden ${de(it.zone_price)}, Stop ${de(it.stop)}, Ziel ${de(it.target)}` : "") });
 
-  // volume profile (calendar year) at the far right
-  if (PR && c.profile.length) {
-    const maxV = Math.max(...c.profile.map((p) => p.v));
-    for (const p of c.profile) {
+  if (PR && it.profile.length) {
+    const maxV = Math.max(...it.profile.map((p) => p.v));
+    for (const p of it.profile) {
       if (p.hi < lo || p.lo > hi) continue;
-      const y1 = y(Math.min(p.hi, hi)), y2 = y(Math.max(p.lo, lo));
-      const w = (p.v / maxV) * (PR - 8);
-      const inZone = p.hi >= c.zone_price && p.lo <= c.close;
-      svg.append(s("rect", { x: W - w, y: y1, width: w, height: Math.max(1, y2 - y1 - 1),
-        fill: inZone ? "rgba(61,220,151,.35)" : "rgba(155,164,173,.16)" }));
+      const y1 = y(Math.min(p.hi, hi)), y2 = y(Math.max(p.lo, lo)), w = (p.v / maxV) * (PR - 8);
+      const hot = trade && p.hi >= it.zone_price && p.lo <= it.close;
+      svg.append(s("rect", { x: W - w, y: y1, width: w, height: Math.max(1, y2 - y1 - 1), fill: hot ? "rgba(61,220,151,.35)" : "rgba(155,164,173,.16)" }));
     }
   }
-  // collect every horizontal level once (same price = one tag)
-  const sma = c.sma30w.filter((p) => p.d >= bars[0].d);
-  const tags = [
-    { p: c.target, name: "Ziel", kind: "target" },
-    { p: c.zone_price, name: "Boden", kind: "zone" },
-    { p: c.stop, name: "Stop", kind: "stop" },
-  ];
-  if (!mobile) {
-    for (const l of c.levels) {
-      if (l.price < lo || l.price > hi || l.name === "30-W-Linie") continue;
-      if (Math.abs(l.price - c.zone_price) < 1e-6 || Math.abs(l.price - c.target) < 1e-6) continue;
-      tags.push({ p: l.price, name: l.name, kind: "other" });
-    }
-    if (sma.length) tags.push({ p: sma[sma.length - 1].v, name: "30-W-Linie", kind: "sma" });
+  // quiet lines for the other zones; a wide invisible line on top shows the name on hover
+  for (const m of ms.filter((m) => m.kind === "other" && m.p > lo && m.p < hi)) {
+    svg.append(s("line", { x1: 0, x2: plotW, y1: y(m.p), y2: y(m.p), stroke: "#2B333B", "stroke-width": 1 }));
+    const hit = s("line", { x1: 0, x2: plotW, y1: y(m.p), y2: y(m.p), stroke: "transparent", "stroke-width": 9, class: "hit" });
+    const t = s("title", {}); t.textContent = `${m.name} ${de(m.p)} (${sgn(pct(m.p, it.close))})`;
+    hit.append(t); svg.append(hit);
   }
-  // faint lines for the other zones, dashed for stop/target, band for the floor
-  for (const t of tags) {
-    if (t.kind === "other") svg.append(s("line", { x1: 0, x2: plotW, y1: y(t.p), y2: y(t.p), stroke: "#2B333B", "stroke-width": 1 }));
+  if (trade) {
+    svg.append(s("rect", { x: 0, width: plotW, y: y(it.zone_price * 1.004), height: Math.max(3, y(it.zone_price * 0.996) - y(it.zone_price * 1.004)), fill: "rgba(61,220,151,.16)" }));
+    for (const [p, c] of [[it.stop, COL.stop], [it.target, COL.target]])
+      svg.append(s("line", { x1: 0, x2: plotW, y1: y(p), y2: y(p), stroke: c, "stroke-width": 1.4, "stroke-dasharray": "6 5" }));
   }
-  svg.append(s("rect", { x: 0, width: plotW, y: y(c.zone_price * 1.004), height: Math.max(3, y(c.zone_price * 0.996) - y(c.zone_price * 1.004)), fill: "rgba(61,220,151,.16)" }));
-  for (const [p, col] of [[c.stop, LEVEL_COLOR.stop], [c.target, LEVEL_COLOR.target]])
-    svg.append(s("line", { x1: 0, x2: plotW, y1: y(p), y2: y(p), stroke: col, "stroke-width": 1.4, "stroke-dasharray": "6 5" }));
+  const sma = it.sma30w.filter((p) => p.d >= bars[0].d);
   if (sma.length > 1) {
     const idx = (d) => { const i = bars.findIndex((b) => b.d >= d); return i < 0 ? bars.length - 1 : i; };
-    svg.append(s("polyline", { points: sma.map((p) => `${x(idx(p.d))},${y(p.v)}`).join(" "), fill: "none", stroke: LEVEL_COLOR.sma, "stroke-width": 1.5 }));
+    svg.append(s("polyline", { points: sma.map((p) => `${x(idx(p.d))},${y(p.v)}`).join(" "), fill: "none", stroke: COL.sma, "stroke-width": 1.5 }));
   }
-  // candles
   const bw = Math.max(1, step * 0.6);
   bars.forEach((b, i) => {
-    const up = b.c >= b.o, col = up ? "#3DDC97" : "#FF6B5E";
-    svg.append(s("line", { x1: x(i), x2: x(i), y1: y(b.h), y2: y(b.l), stroke: col, "stroke-width": 1 }));
-    svg.append(s("rect", { x: x(i) - bw / 2, width: bw, y: y(Math.max(b.o, b.c)), height: Math.max(1, Math.abs(y(b.o) - y(b.c))), fill: col }));
+    const c = b.c >= b.o ? "#3DDC97" : "#FF6B5E";
+    svg.append(s("line", { x1: x(i), x2: x(i), y1: y(b.h), y2: y(b.l), stroke: c, "stroke-width": 1 }));
+    svg.append(s("rect", { x: x(i) - bw / 2, width: bw, y: y(Math.max(b.o, b.c)), height: Math.max(1, Math.abs(y(b.o) - y(b.c))), fill: c }));
   });
-  // current price marker
-  tags.push({ p: c.close, name: "Kurs", kind: "price" });
 
-  // tags in the gutter: thin connector from the level to a pill that never overlaps another
-  const gap = mobile ? 17 : 19;
-  for (const t of spread(tags.map((t) => ({ ...t, y: y(t.p) })), gap, 10, H - 10)) {
-    const col = t.kind === "price" ? "#E6EAEE" : LEVEL_COLOR[t.kind];
-    const gx = plotW + 6;
-    svg.append(s("polyline", { points: `${plotW},${t.y} ${gx},${t.y} ${gx + 6},${t.ty}`, fill: "none", stroke: col, "stroke-width": 1, opacity: t.kind === "other" ? 0.5 : 0.9 }));
-    const pill = s("rect", { x: gx + 6, y: t.ty - 8, width: LG - 16, height: 16, rx: 4,
-      fill: t.kind === "price" ? "#E6EAEE" : t.kind === "other" ? "#1B2127" : "rgba(20,24,29,.95)",
-      stroke: t.kind === "other" || t.kind === "price" ? "none" : col, "stroke-width": 1 });
-    svg.append(pill);
-    const label = mobile ? de(t.p) : `${t.name} ${de(t.p)}`;
-    const tx = s("text", { x: gx + 11, y: t.ty + 4, "font-size": mobile ? 10.5 : 11,
-      fill: t.kind === "price" ? "#0B0D10" : t.kind === "other" ? "#AEB6BE" : col,
-      "font-weight": t.kind === "other" ? 400 : 600 });
-    tx.textContent = label;
-    svg.append(tx);
+  // tags: trade marks (and the 30-week line on desktop), never the quiet zones
+  const tagKinds = trade ? ["price", "target", "zone", "stop"] : ["price", "sma"];
+  if (!mobile && trade) tagKinds.push("sma");
+  const two = !mobile;
+  const th = two ? 30 : 16;
+  const tags = spread(ms.filter((m) => tagKinds.includes(m.kind) && m.p > lo && m.p < hi).map((m) => ({ ...m, y: y(m.p) })), th + 4, th / 2 + 2, H - th / 2 - 2);
+  for (const t of tags) {
+    const c = COL[t.kind], price = t.kind === "price", gx = plotW + 6;
+    svg.append(s("polyline", { points: `${plotW},${t.y} ${gx},${t.y} ${gx + 6},${t.ty}`, fill: "none", stroke: c, "stroke-width": 1, opacity: 0.85 }));
+    svg.append(s("rect", { x: gx + 6, y: t.ty - th / 2, width: LG - 14, height: th, rx: 5, fill: price ? COL.price : "#14181D", stroke: price ? "none" : c }));
+    const l1 = s("text", { x: gx + 13, y: two ? t.ty - 2 : t.ty + 4, "font-size": two ? 12 : 10.5, "font-weight": 600, fill: price ? "#0B0D10" : c });
+    l1.textContent = two ? `${t.name} ${de(t.p)}` : de(t.p);
+    svg.append(l1);
+    if (two) {
+      const l2 = s("text", { x: gx + 13, y: t.ty + 10, "font-size": 10, fill: price ? "#3A4048" : "#9BA4AD" });
+      l2.textContent = price ? "aktueller Kurs" : [t.sub, sgn(pct(t.p, it.close))].filter(Boolean).join(" · ");
+      svg.append(l2);
+    }
   }
-  // volume
   if (VH) {
     const maxV = Math.max(...bars.map((b) => b.v)) || 1;
     svg.append(s("line", { x1: 0, x2: W, y1: H + 2, y2: H + 2, stroke: "#232A31" }));
@@ -145,50 +156,75 @@ function drawChart(c) {
   box.append(svg);
 }
 
+// price ladder: every mark sorted from top to bottom, the current price highlighted
+function renderLadder(it) {
+  const ms = marks(it).sort((a, b) => b.p - a.p);
+  const label = { target: "Ziel", zone: "Boden", stop: "Stop" };
+  $("ladder").replaceChildren(...ms.map((m) => {
+    const c = COL[m.kind], key = m.kind !== "other";
+    return h("div", { class: "rung" + (m.kind === "price" ? " now" : "") },
+      h("span", { class: "bar", style: `background:${c}` }),
+      h("span", {}, h("span", { class: key ? "b" : "", style: key && m.kind !== "price" ? `color:${c}` : "", text: label[m.kind] || m.name }),
+        m.sub ? h("small", { text: ` · ${m.sub}` }) : null),
+      h("span", { class: "num r" }, h("b", { text: de(m.p) }), h("small", { text: m.kind === "price" ? "jetzt" : sgn(pct(m.p, it.close)) })));
+  }));
+}
+
 // ---------- today ----------
-function all() { return [...state.snap.candidates, ...state.snap.near_misses]; }
+function tradeItems() { return [...state.snap.candidates.map(tradeItem), ...state.snap.near_misses.map(tradeItem)]; }
+
+function whyNoSetup(it) {
+  const r = state.snap.rules;
+  if (it.dip_pct < r.dip_min_pct) return `Kein Rücksetzer: nur ${de(it.dip_pct, 1)} % unter dem 20-Tage-Hoch (Regel ≥ ${de(r.dip_min_pct, 0)} %).`;
+  return `Rücksetzer ${de(it.dip_pct, 1)} %, aber kein Boden bis ${de(r.zone_tol_pct, 1)} % unter dem Kurs.`;
+}
 
 function renderSelected() {
-  const c = state.sel;
-  if (!c) {
+  const it = state.sel;
+  const mobile = matchMedia("(max-width:760px)").matches;
+  if (!it) {
     $("c-title").textContent = "Heute kein Kandidat";
-    $("c-sub").textContent = "";
+    $("c-sub").textContent = "Klick rechts auf einen Wert aus dem Wochen-Scan, um seinen Chart zu sehen.";
     $("chart").replaceChildren(h("div", { class: "empty", text: "Die Regeln haben heute keinen Wert durchgelassen." }));
-    $("levels").replaceChildren();
+    $("levels").replaceChildren(); $("ladder").replaceChildren(); $("why").hidden = true;
     $("decide").hidden = true;
+    $("risk").replaceChildren(...riskRows(null));
     return;
   }
-  $("c-title").textContent = `${c.name} · ${c.symbol}`;
-  $("c-sub").textContent = `${de(c.close)} ${c.currency} · ${sgn(-c.dip_pct)} vom 20T-Hoch · CRV ${de(c.crv, 1)}`;
-  drawChart(c);
-  const lv = [
-    ["Einstieg", de(c.close), "Schluss", "entry", ""],
-    ["Boden", de(c.zone_price), `${c.zone} · ${sgn(pct(c.zone_price, c.close))}`, "", ""],
-    ["Stop", de(c.stop), sgn(pct(c.stop, c.close)), "", "rd"],
-    ["Ziel", de(c.target), `${sgn(pct(c.target, c.close))} · ${c.target_name}`, "", "ac"],
-  ];
-  $("levels").replaceChildren(...lv.map(([l, v, sub, cls, col]) =>
-    h("div", { class: cls }, h("span", { text: l }), h("b", { class: col, text: v }), h("span", { text: sub }))));
-  // journal box only for real candidates (near misses are not in the journal)
-  const row = state.journal.find((r) => r.date === c.date && r.symbol === c.symbol);
-  $("decide").hidden = c.status !== "kandidat" || !row;
+  const trade = it.kind === "trade";
+  $("c-title").textContent = `${it.name} · ${it.symbol}`;
+  $("c-sub").textContent = trade
+    ? `${de(it.close)} ${it.currency} · ${sgn(-it.dip_pct)} vom 20T-Hoch · CRV ${de(it.crv, 1)}`
+    : `${de(it.close)} ${it.currency} · Phase ${it.stage} · RS ${it.rs == null ? "–" : sgn(it.rs * 100)} · ${sgn(pct(it.close, it.sma30))} zur 30-W-Linie`;
+  drawChart(it);
+  $("levels").hidden = !trade;
+  if (trade) {
+    const lv = [["Einstieg", de(it.close), "Schluss", "entry", ""], ["Boden", de(it.zone_price), `${it.zone} · ${sgn(pct(it.zone_price, it.close))}`, "", ""],
+      ["Stop", de(it.stop), sgn(pct(it.stop, it.close)), "", "rd"], ["Ziel", de(it.target), `${sgn(pct(it.target, it.close))} · ${it.target_name}`, "", "ac"]];
+    $("levels").replaceChildren(...lv.map(([l, v, sub, cls, col]) => h("div", { class: cls }, h("span", { text: l }), h("b", { class: col, text: v }), h("span", { text: sub }))));
+  }
+  document.querySelectorAll(".legend .tl").forEach((el) => { el.hidden = !trade; });
+  $("why").hidden = trade;
+  if (!trade) $("why").textContent = whyNoSetup(it);
+  // ladder: always on the phone, on the desktop for watch items (trade items have their tags)
+  $("ladder-box").hidden = !(mobile || !trade);
+  renderLadder(it);
+
+  const row = trade && state.journal.find((r) => r.date === it.date && r.symbol === it.symbol);
+  $("decide").hidden = !(trade && it.status === "kandidat" && row);
   if (row) {
-    $("d-cap").textContent = `Journal · ${c.name}` + (row.decision ? ` · ${DEC_LABEL[row.decision]}` : "");
+    $("d-cap").textContent = `Journal · ${it.name}` + (row.decision ? ` · ${DEC_LABEL[row.decision]}` : "");
     $("reason").value = row.reason || "";
     document.querySelectorAll("#decide [data-d]").forEach((b) => b.classList.toggle("on", b.dataset.d === row.decision));
   }
-  $("risk").replaceChildren(...riskRows(c));
-  document.querySelectorAll("#cands tr").forEach((tr) => tr.classList.toggle("sel", tr.dataset.pick === c.symbol));
+  $("risk").replaceChildren(...riskRows(trade ? it : null));
+  document.querySelectorAll("[data-pick]").forEach((el) => el.classList.toggle("sel", el.dataset.pick === `${it.kind}:${it.symbol}`));
 }
 
 function riskRows(c) {
   const r = state.snap.rules;
-  const rows = [
-    ["Konto", `${de(r.account_eur, 0)} €`],
-    ["Risiko je Trade", `${de(r.risk_per_trade_eur, 0)} €`],
-    ["Max. Positionen", `${r.max_positions}`],
-    ["Verlustgrenze", `${de(r.loss_limit_eur, 0)} €`],
-  ];
+  const rows = [["Konto", `${de(r.account_eur, 0)} €`], ["Risiko je Trade", `${de(r.risk_per_trade_eur, 0)} €`],
+    ["Max. Positionen", `${r.max_positions}`], ["Verlustgrenze", `${de(r.loss_limit_eur, 0)} €`]];
   if (c) {
     rows.push([`Stück ${c.symbol}`, `${c.shares}`]);
     rows.push(["Risiko real", `${de(c.real_risk)} ${c.currency === "EUR" ? "€" : "$"}`]);
@@ -200,9 +236,14 @@ function spark(values) {
   const svg = s("svg", { viewBox: "0 0 80 28", width: 80, height: 28, "aria-hidden": "true" });
   if (values.length < 2) return svg;
   const mn = Math.min(...values), mx = Math.max(...values);
-  const pts = values.map((v, i) => `${(i / (values.length - 1)) * 80},${26 - ((v - mn) / (mx - mn || 1)) * 24}`).join(" ");
-  svg.append(s("polyline", { points: pts, fill: "none", stroke: "#3DDC97", "stroke-width": 1.5 }));
+  svg.append(s("polyline", { points: values.map((v, i) => `${(i / (values.length - 1)) * 80},${26 - ((v - mn) / (mx - mn || 1)) * 24}`).join(" "), fill: "none", stroke: "#3DDC97", "stroke-width": 1.5 }));
   return svg;
+}
+
+function select(it) {
+  state.sel = it;
+  renderSelected();
+  if (matchMedia("(max-width:760px)").matches) $("chart").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 function renderToday() {
@@ -210,30 +251,33 @@ function renderToday() {
   $("date").textContent = new Date(sn.date).toLocaleDateString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit", year: "numeric" });
   const run = new Date(sn.generated_at);
   const stale = (Date.now() - run.getTime()) / 36e5 > 30;
-  $("run").replaceChildren(h("span", { class: "dot" + (stale || sn.issues.length ? " warn" : "") }),
+  const warn = sn.issues.filter((i) => !/ignoriert/.test(i));
+  $("run").replaceChildren(h("span", { class: "dot" + (stale || warn.length ? " warn" : "") }),
     `Lauf ${run.toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}` + (sn.issues.length ? ` · ${sn.issues.length} Datenhinweis(e)` : ""));
   $("run").title = sn.issues.join("\n");
 
-  $("cands").replaceChildren(...(all().length ? all().map((c) =>
-    h("tr", { "data-pick": c.symbol, class: c.status === "kandidat" ? "" : "dim", onclick: () => { state.sel = c; renderSelected(); } },
+  const items = tradeItems();
+  $("cands").replaceChildren(...(items.length ? items.map((c) =>
+    h("tr", { "data-pick": `trade:${c.symbol}`, class: c.status === "kandidat" ? "" : "dim", tabindex: 0, onclick: () => select(c),
+      onkeydown: (e) => { if (e.key === "Enter") select(c); } },
       h("td", {}, h("b", { text: c.name }), " ", h("span", { class: "mu", text: c.symbol })),
       h("td", { class: "r", text: de(c.close) }), h("td", { class: "r", text: de(c.zone_price) }),
       h("td", { class: "r rd", text: de(c.stop) }), h("td", { class: "r ac", text: de(c.target) }),
-      h("td", { class: "r", text: de(c.crv, 1) }),
-      h("td", { class: "mu", text: c.status === "kandidat" ? "Kandidat" : "knapp verfehlt" })))
+      h("td", { class: "r", text: de(c.crv, 1) }), h("td", { class: "mu", text: c.status === "kandidat" ? "Kandidat" : "knapp verfehlt" })))
     : [h("tr", {}, h("td", { colspan: 7, class: "empty", text: "Keine Kandidaten heute." }))]));
 
-  const f = Object.entries(sn.funnel);
-  $("funnel").replaceChildren(...f.map(([k, v]) => h("div", {}, h("b", { text: String(v) }), h("span", { text: k }))));
+  $("funnel").replaceChildren(...Object.entries(sn.funnel).map(([k, v]) => h("div", {}, h("b", { text: String(v) }), h("span", { text: k }))));
 
-  $("weekly").replaceChildren(...(sn.weekly.length ? sn.weekly.map((w) =>
-    h("div", { class: "wk" }, h("span", {}, w.name, h("small", { text: w.symbol })),
-      h("span", { class: "ac num", text: w.rs == null ? "–" : sgn(w.rs * 100) }), spark(w.spark)))
-    : [h("div", { class: "empty", text: "Keine Phase-2-Werte." })]));
+  $("weekly").replaceChildren(...(sn.weekly.length ? sn.weekly.map((w) => {
+    const it = watchItem(w);
+    return h("button", { class: "wk", "data-pick": `watch:${w.symbol}`, onclick: () => select(it) },
+      h("span", {}, w.name, h("small", { text: w.symbol })),
+      h("span", { class: "ac num", text: w.rs == null ? "–" : sgn(w.rs * 100) }), spark(w.spark));
+  }) : [h("div", { class: "empty", text: "Keine Phase-2-Werte." })]));
 
-  if (!state.sel || !all().some((c) => c.symbol === state.sel.symbol)) state.sel = sn.candidates[0] || null;
-  else state.sel = all().find((c) => c.symbol === state.sel.symbol);
-  $("risk").replaceChildren(...riskRows(state.sel));
+  const pool = [...items, ...sn.weekly.map(watchItem)];
+  const keep = state.sel && pool.find((p) => p.kind === state.sel.kind && p.symbol === state.sel.symbol);
+  state.sel = keep || items.find((c) => c.status === "kandidat") || null;
   renderSelected();
 }
 
@@ -307,7 +351,7 @@ document.querySelectorAll("#range button").forEach((b) => b.addEventListener("cl
 }));
 document.querySelectorAll("#decide [data-d]").forEach((b) => b.addEventListener("click", () => decideToday(b.dataset.d)));
 $("jfilter").addEventListener("change", renderJournal);
-let rz; addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => state.sel && drawChart(state.sel), 150); });
+let rz; addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => state.sel && renderSelected(), 150); });
 
 (async () => {
   try {

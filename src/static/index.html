@@ -56,8 +56,18 @@ tbody tr.dim{color:var(--mu)}
 .btn{flex:1;height:44px;border-radius:10px;border:1px solid var(--ln);background:transparent;cursor:pointer;font-weight:600}
 .btn.pri{background:var(--ac);border-color:var(--ac);color:#06231A}
 .btn.on{outline:2px solid var(--tx);outline-offset:2px}
-.wk{display:grid;grid-template-columns:minmax(0,1fr) auto 80px;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--ln)}
+.wk{display:grid;grid-template-columns:minmax(0,1fr) auto 80px;gap:8px;align-items:center;width:100%;padding:8px 6px;border:0;border-top:1px solid var(--ln);background:transparent;text-align:left;cursor:pointer;border-radius:8px}
 .wk:first-of-type{border-top:0}
+.wk:hover,.wk.sel{background:rgba(61,220,151,.07)}
+.rung{display:grid;grid-template-columns:4px minmax(0,1fr) auto;gap:10px;align-items:center;padding:6px 10px;border-radius:8px}
+.rung .bar{height:26px;border-radius:2px}
+.rung .b{font-weight:600}
+.rung small{color:var(--mu);font-size:12px}
+.rung .r{text-align:right;display:flex;flex-direction:column}
+.rung.now{background:rgba(230,234,238,.09)}
+svg .hit{cursor:help}
+.glossary{font-size:13px;color:var(--mu);line-height:1.5}
+.glossary b{color:var(--tx);font-weight:600}
 .wk small{display:block;color:var(--mu);font-size:12px}
 .empty{color:var(--mu);padding:24px;text-align:center}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--tx);color:var(--bg);padding:10px 16px;border-radius:10px;font-weight:600;opacity:0;transition:opacity .2s;pointer-events:none}
@@ -77,7 +87,7 @@ tbody tr.dim{color:var(--mu)}
 @media (max-width:760px){
  header{padding:12px 16px}.wrap{padding:12px 12px 32px}
  .status span.long,.desk{display:none!important}
- .levels{grid-template-columns:repeat(3,minmax(0,1fr))}.levels .entry{display:none}
+ #levels{display:none!important}
  .stats{grid-template-columns:repeat(3,minmax(0,1fr))}
  .jtable thead{display:none}
  .jtable tr{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:12px 0;border-top:1px solid var(--ln)}
@@ -106,8 +116,10 @@ tbody tr.dim{color:var(--mu)}
    <div class="head"><div><span class="t" id="c-title">–</span> <span class="mu num" id="c-sub"></span></div>
     <div class="seg" id="range"><button aria-pressed="false" data-n="63">3M</button><button aria-pressed="true" data-n="126">6M</button><button aria-pressed="false" data-n="250">1J</button></div></div>
    <div id="chart"></div>
-   <div class="legend"><span><i style="background:var(--tx)"></i>Kurs</span><span><i style="background:var(--bl)"></i>30-W-Linie</span><span><i style="background:var(--ac)"></i>Ziel</span><span><i style="background:var(--rd)"></i>Stop</span><span><i style="background:rgba(61,220,151,.5);height:8px"></i>Boden</span><span class="desk">Graue Marken: Volumenzonen · Jahr = Profil des Kalenderjahres · Seit Tief = Profil ab dem tiefsten Kurs der letzten 6 Monate · VAH/VAL = Ober-/Untergrenze, POC = meistgehandelter Preis</span></div>
+   <div class="legend"><span><i style="background:var(--tx)"></i>Kurs</span><span><i style="background:var(--bl)"></i>30-W-Linie</span><span class="tl"><i style="background:var(--ac)"></i>Ziel</span><span class="tl"><i style="background:var(--rd)"></i>Stop</span><span class="tl"><i style="background:rgba(61,220,151,.5);height:8px"></i>Boden</span><span class="desk"><i style="background:#2B333B"></i>weitere Volumenzonen (Maus drüber zeigt Namen)</span></div>
    <div class="levels num" id="levels"></div>
+   <p class="mu" id="why" hidden style="margin:12px 0 0"></p>
+   <div id="ladder-box" hidden style="max-width:560px"><div class="cap" style="margin-top:16px">Marken von oben nach unten</div><div id="ladder" class="num"></div></div>
   </section>
   <section class="card desk scroll" style="padding:0"><table class="num" style="min-width:680px"><thead><tr><th>Wert</th><th class="r">Kurs</th><th class="r">Boden</th><th class="r">Stop</th><th class="r">Ziel</th><th class="r">CRV</th><th>Status</th></tr></thead><tbody id="cands"></tbody></table></section>
   <div class="funnel num desk" id="funnel"></div>
@@ -120,7 +132,14 @@ tbody tr.dim{color:var(--mu)}
    <div class="btns"><button class="btn pri" data-d="genommen">Genommen</button><button class="btn" data-d="verworfen">Verworfen</button></div>
   </section>
   <section class="card"><div class="cap">Risiko (Regeln)</div><div id="risk"></div></section>
-  <section class="card"><div class="cap">Wochen-Scan · relative Stärke</div><div id="weekly"></div></section>
+  <section class="card"><div class="cap">Wochen-Scan · relative Stärke</div><div class="mu" style="font-size:12px;margin:-4px 0 6px">Wert anklicken für Chart und Marken</div><div id="weekly"></div></section>
+  <details class="card glossary"><summary style="cursor:pointer;color:var(--tx)">Begriffe</summary>
+   <p><b>30-W-Linie:</b> Durchschnitt der letzten 30 Wochenschlusskurse. Kurs darüber und Linie steigend = Aufwärtstrend (Phase 2 nach Weinstein).</p>
+   <p><b>RS:</b> relative Stärke gegen den Markt (SPY bzw. DAX-ETF), verglichen mit ihrem eigenen Jahresschnitt. Über 0 = stärker als der Markt.</p>
+   <p><b>Jahr / Seit Tief:</b> Volumenprofil des Kalenderjahres bzw. ab dem tiefsten Kurs der letzten 6 Monate.</p>
+   <p><b>VAH / VAL:</b> Ober- und Untergrenze der Zone mit 70 % des Volumens. <b>POC:</b> meistgehandelter Preis. <b>AVWAP:</b> volumengewichteter Durchschnittspreis seit dem Tief.</p>
+   <p><b>CRV:</b> möglicher Gewinn bis zum Ziel geteilt durch das Risiko bis zum Stop.</p>
+  </details>
  </aside>
 </section>
 
