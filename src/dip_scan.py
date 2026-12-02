@@ -131,7 +131,7 @@ def dip_scan(
 ) -> DipResult:
     today = today or dt.date.today()
     rows = scan(data, names, today)
-    funnel = {"Universum": len(rows), "Phase 2 + RS": 0, "Rücksetzer": 0, "an Zone": 0, "CRV": 0}
+    funnel = {"Universum": len(rows), "Phase 2 + RS": 0, "Rücksetzer": 0, "am Boden": 0, "CRV ≥ 2": 0}
     candidates: list[DipCandidate] = []
     near: list[DipCandidate] = []
     for row in rows:
@@ -146,7 +146,7 @@ def dip_scan(
             logger.warning("%s: %s", row.symbol, exc)
             continue
         passed = {"dip": 0, "zone": 1, "crv": 2, "ok": 3}[stage]
-        for i, key in enumerate(("Rücksetzer", "an Zone", "CRV")):
+        for i, key in enumerate(("Rücksetzer", "am Boden", "CRV ≥ 2")):
             if passed > i:
                 funnel[key] += 1
         if cand and stage == "ok":
@@ -217,6 +217,39 @@ def append_journal(candidates: list[DipCandidate], path: Path = JOURNAL_PATH) ->
     return len(new)
 
 
+DECISIONS = ("", "genommen", "verworfen", "regelfehler")
+MAX_REASON_LEN = 300
+
+
+def read_journal(path: Path = JOURNAL_PATH) -> list[dict[str, str]]:
+    if not path.exists():
+        return []
+    with open(path, newline="", encoding="utf-8-sig") as f:
+        return list(csv.DictReader(f, delimiter=JOURNAL_DELIMITER))
+
+
+def set_decision(date: str, symbol: str, decision: str, reason: str, path: Path = JOURNAL_PATH) -> bool:
+    """Set decision and reason of one row. Returns False if the row does not exist."""
+    if decision not in DECISIONS:
+        raise ValueError(f"Ungültige Entscheidung: {decision!r}")
+    reason = " ".join(reason.split())[:MAX_REASON_LEN]  # one line, bounded length
+    rows = read_journal(path)
+    hit = False
+    for r in rows:
+        if r["date"] == date and r["symbol"] == symbol:
+            r["decision"], r["reason"] = decision, reason
+            hit = True
+    if not hit:
+        return False
+    tmp = path.with_suffix(".tmp")
+    with open(tmp, "w", newline="", encoding="utf-8-sig") as f:
+        w = csv.DictWriter(f, fieldnames=JOURNAL_COLUMNS, delimiter=JOURNAL_DELIMITER, extrasaction="ignore")
+        w.writeheader()
+        w.writerows(rows)
+    tmp.replace(path)
+    return True
+
+
 def run() -> int:
     today = dt.date.today()
     names = load_universe_config()
@@ -230,6 +263,13 @@ def run() -> int:
     print(message)
     added = append_journal(result.candidates)
     logger.info("Journal: %d neue Zeile(n)", added)
+    try:
+        from .dashboard_data import build_snapshot, write_snapshot
+        from .weekly_scan import scan
+
+        write_snapshot(build_snapshot(data, scan(data, names, today), result, issues, today))
+    except Exception:  # the dashboard must never stop the alert
+        logger.exception("Dashboard-Snapshot fehlgeschlagen")
 
     token, chat_id = get_telegram_credentials()
     if token and chat_id:

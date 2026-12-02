@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0B0D10">
+<title>Trading-Bot</title>
+<link rel="icon" href="data:,">
+<style>
+:root{--bg:#0B0D10;--p1:#14181D;--ln:#232A31;--tx:#E6EAEE;--mu:#9BA4AD;--ac:#3DDC97;--rd:#FF6B5E;--bl:#5B8DEF;
+--mono:ui-monospace,"SF Mono","JetBrains Mono",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.4 -apple-system,BlinkMacSystemFont,"Inter","Segoe UI",system-ui,sans-serif}
+button,input,select{font:inherit;color:inherit}
+header{display:flex;flex-wrap:wrap;gap:12px 20px;justify-content:space-between;align-items:center;padding:12px 24px;border-bottom:1px solid var(--ln)}
+header b{font-size:16px;letter-spacing:.02em}
+nav.tabs{display:flex;gap:6px}
+nav.tabs button,.seg button{height:36px;padding:0 14px;border-radius:9px;border:1px solid var(--ln);background:transparent;cursor:pointer}
+nav.tabs button[aria-selected=true],.seg button[aria-pressed=true]{border-color:var(--ac);background:rgba(61,220,151,.12);color:var(--ac)}
+.status{display:flex;gap:14px;color:var(--mu);font-size:13px;align-items:center}
+.dot{width:8px;height:8px;border-radius:4px;background:var(--ac);display:inline-block;margin-right:6px}
+.dot.warn{background:#F5B84B}
+.wrap{display:flex;flex-wrap:wrap;gap:16px;padding:16px 24px 40px}
+main{flex:999 1 640px;min-width:0;display:flex;flex-direction:column;gap:16px}
+aside{flex:1 1 300px;min-width:0;display:flex;flex-direction:column;gap:16px}
+.card{background:var(--p1);border:1px solid var(--ln);border-radius:14px;padding:16px}
+.cap{font-size:12px;color:var(--mu);letter-spacing:.06em;text-transform:uppercase;margin-bottom:8px}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.mu{color:var(--mu)}.ac{color:var(--ac)}.rd{color:var(--rd)}
+.head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;align-items:center;margin-bottom:10px}
+.head .t{font-size:20px;font-weight:600}
+.legend{display:flex;flex-wrap:wrap;gap:14px;margin-top:10px;font-size:12px;color:var(--mu)}
+.legend i{display:inline-block;width:14px;height:2px;vertical-align:middle;margin-right:6px}
+svg.chart{width:100%;display:block}
+.levels{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:14px}
+.levels div span{display:block;font-size:12px;color:var(--mu)}
+.levels div b{font-size:18px;font-weight:600}
+table{width:100%;border-collapse:collapse}
+th{font-weight:500;color:var(--mu);font-size:12px;text-align:left;padding:10px 12px}
+td{padding:10px 12px;border-top:1px solid var(--ln)}
+td.r,th.r{text-align:right}
+tbody tr.sel{background:rgba(61,220,151,.07)}
+tbody tr[data-pick]{cursor:pointer}
+tbody tr.dim{color:var(--mu)}
+.scroll{overflow-x:auto}
+.funnel{display:flex;flex-wrap:wrap;gap:10px}
+.funnel div{flex:1 1 100px;padding:12px;border:1px solid var(--ln);border-radius:10px}
+.funnel b{display:block;font-size:24px;font-weight:600}
+.funnel span{font-size:12px;color:var(--mu)}
+.kv{display:flex;justify-content:space-between;padding:9px 0;border-top:1px solid var(--ln)}
+.kv:first-of-type{border-top:0}
+.decide{display:flex;flex-direction:column;gap:10px}
+.decide input,.jrow input,.jrow select,.filter select{height:44px;background:var(--bg);border:1px solid var(--ln);border-radius:10px;padding:0 12px;min-width:0}
+.btns{display:flex;gap:8px}
+.btn{flex:1;height:44px;border-radius:10px;border:1px solid var(--ln);background:transparent;cursor:pointer;font-weight:600}
+.btn.pri{background:var(--ac);border-color:var(--ac);color:#06231A}
+.btn.on{outline:2px solid var(--tx);outline-offset:2px}
+.wk{display:grid;grid-template-columns:minmax(0,1fr) auto 80px;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--ln)}
+.wk:first-of-type{border-top:0}
+.wk small{display:block;color:var(--mu);font-size:12px}
+.empty{color:var(--mu);padding:24px;text-align:center}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--tx);color:var(--bg);padding:10px 16px;border-radius:10px;font-weight:600;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.show{opacity:1}
+.stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+.stats div{padding:12px;border:1px solid var(--ln);border-radius:10px}
+.stats b{display:block;font-size:22px}
+.stats span{font-size:12px;color:var(--mu)}
+.bar{height:8px;border-radius:4px;background:var(--ln);margin-top:10px}
+.bar div{height:8px;border-radius:4px;background:var(--ac)}
+.filter{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:14px 0 4px}
+.jrow td{vertical-align:middle}
+.jrow input{width:100%}
+.tag{font-size:12px;padding:3px 8px;border-radius:999px;border:1px solid var(--ln);white-space:nowrap}
+.tag.genommen{color:var(--ac);border-color:var(--ac)}.tag.verworfen{color:var(--tx)}.tag.regelfehler{color:#F5B84B;border-color:#F5B84B}
+[hidden]{display:none!important}
+@media (max-width:760px){
+ header{padding:12px 16px}.wrap{padding:12px 12px 32px}
+ .status span.long,.desk{display:none!important}
+ .levels{grid-template-columns:repeat(3,minmax(0,1fr))}.levels .entry{display:none}
+ .stats{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .jtable thead{display:none}
+ .jtable tr{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:12px 0;border-top:1px solid var(--ln)}
+ .jtable td{border:0;padding:2px 4px}
+ .jtable td.full{grid-column:1/-1}
+ .jtable td.r{text-align:left}
+ .jtable td[data-label]::before{content:attr(data-label) " ";color:var(--mu)}
+ .stats b{font-size:18px}
+ .jtable td.full-m{grid-column:2/-1}
+}
+</style>
+</head>
+<body>
+<header>
+ <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap"><b>TRADING-BOT</b><span class="mu" id="date">–</span></div>
+ <nav class="tabs" role="tablist">
+  <button role="tab" aria-selected="true" data-view="today">Heute</button>
+  <button role="tab" aria-selected="false" data-view="journal">Journal</button>
+ </nav>
+ <div class="status"><span id="run"><span class="dot"></span>–</span><span class="long">Keine Anlageberatung</span></div>
+</header>
+
+<section id="view-today" class="wrap">
+ <main>
+  <section class="card">
+   <div class="head"><div><span class="t" id="c-title">–</span> <span class="mu num" id="c-sub"></span></div>
+    <div class="seg" id="range"><button aria-pressed="false" data-n="63">3M</button><button aria-pressed="true" data-n="126">6M</button><button aria-pressed="false" data-n="250">1J</button></div></div>
+   <div id="chart"></div>
+   <div class="legend"><span><i style="background:var(--tx)"></i>Kurs</span><span><i style="background:var(--bl)"></i>30-W-Linie</span><span><i style="background:var(--ac)"></i>Ziel</span><span><i style="background:var(--rd)"></i>Stop</span><span><i style="background:rgba(61,220,151,.5);height:8px"></i>Boden</span><span class="desk">rechts: Volumenprofil Jahr</span></div>
+   <div class="levels num" id="levels"></div>
+  </section>
+  <section class="card desk scroll" style="padding:0"><table class="num" style="min-width:680px"><thead><tr><th>Wert</th><th class="r">Kurs</th><th class="r">Boden</th><th class="r">Stop</th><th class="r">Ziel</th><th class="r">CRV</th><th>Status</th></tr></thead><tbody id="cands"></tbody></table></section>
+  <div class="funnel num desk" id="funnel"></div>
+ </main>
+ <aside>
+  <section class="card decide" id="decide">
+   <div class="cap" id="d-cap">Journal</div>
+   <label for="reason" class="mu">Grund in einem Satz</label>
+   <input id="reason" maxlength="300" placeholder="z. B. Abverkauf mit hohem Volumen">
+   <div class="btns"><button class="btn pri" data-d="genommen">Genommen</button><button class="btn" data-d="verworfen">Verworfen</button></div>
+  </section>
+  <section class="card"><div class="cap">Risiko (Regeln)</div><div id="risk"></div></section>
+  <section class="card"><div class="cap">Wochen-Scan · relative Stärke</div><div id="weekly"></div></section>
+ </aside>
+</section>
+
+<section id="view-journal" class="wrap" hidden>
+ <main style="flex-basis:100%">
+  <section class="card">
+   <div class="cap">Regel gegen Auge</div>
+   <div class="stats num" id="jstats"></div>
+   <div class="bar"><div id="jprog" style="width:0"></div></div>
+   <div class="mu" id="jprog-t" style="margin-top:6px;font-size:13px"></div>
+   <div class="filter"><label for="jfilter" class="mu">Zeigen</label>
+    <select id="jfilter"><option value="all">Alle</option><option value="">Offen</option><option value="genommen">Genommen</option><option value="verworfen">Verworfen</option><option value="regelfehler">Regelfehler</option></select></div>
+   <table class="jtable"><thead><tr><th>Datum</th><th>Wert</th><th class="r">Kurs</th><th class="r">Stop</th><th class="r">Ziel</th><th class="r">CRV</th><th>Entscheidung</th><th style="width:40%">Grund</th><th></th></tr></thead><tbody id="jbody"></tbody></table>
+  </section>
+ </main>
+</section>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="/app.js"></script>
+</body>
+</html>

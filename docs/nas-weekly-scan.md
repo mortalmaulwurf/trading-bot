@@ -27,5 +27,15 @@ direkt in Excel/LibreOffice). Öffnen am PC über die Netzwerkfreigabe `\\KNAS\d
 In `decision` trägst du `genommen`, `verworfen` oder `Regelfehler` ein, in `reason` den Grund in
 einem Satz. Speichern als CSV (Trennzeichen Semikolon). Bereits eingetragene Zeilen bleiben erhalten.
 
+## Web-Dashboard
+Einmal starten: `./update.sh web`. Danach im Browser `http://KNAS:8787` (oder die IP des NAS).
+Der Container startet nach einem NAS-Neustart von selbst und bekommt bei jedem `./update.sh`
+automatisch den neuen Code. Ansicht „Heute": Kandidaten mit Chart, Volumenprofil, Stop/Ziel,
+Stückzahl und Journal-Knöpfen. Ansicht „Journal": alle Einträge, Filter, Fortschritt bis 30 Fälle.
+Am Handy passt sich die Seite an (schlanke Ansicht).
+
+Sicherheit: kein Login. Port 8787 nur im Heimnetz nutzen, nicht im Router freigeben.
+Von unterwegs nur über VPN (z. B. Synology VPN Server oder Tailscale).
+
 ## Offen
 - Herzschlag/Fehlermeldung bei ausgefallenem Lauf (Schritt 5 im Bauplan).

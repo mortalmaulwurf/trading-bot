@@ -4,6 +4,7 @@
 #   ./update.sh          -> dip list
 #   ./update.sh weekly   -> weekly scan
 #   ./update.sh backtest -> F3 baseline backtest
+#   ./update.sh web      -> (re)start the web dashboard on port 8787
 set -euo pipefail
 cd "$(dirname "$0")"
 mkdir -p data
@@ -14,7 +15,18 @@ git pull --ff-only
 echo "== Image bauen =="
 sudo docker build -q -t trading-bot .
 
+start_web() {
+  sudo docker rm -f trading-web >/dev/null 2>&1 || true
+  sudo docker run -d --name trading-web --restart unless-stopped -p 8787:8000 \
+    -v "$PWD/data:/app/data" trading-bot uvicorn src.webapp:app --host 0.0.0.0 --port 8000 >/dev/null
+  echo "Dashboard: http://$(hostname):8787 (nur im Heimnetz)"
+}
+
+# a running dashboard always gets the freshly built code
+if sudo docker ps -q -f name=^trading-web$ | grep -q .; then start_web; fi
+
 case "${1:-dip}" in
+  web)      start_web; exit 0 ;;
   weekly)   cmd=(python -m src.weekly_scan) ;;
   dip)      cmd=(python -m src.dip_scan) ;;
   backtest) cmd=(python -m src.backtest) ;;
