@@ -86,11 +86,19 @@ svg .hit{cursor:help}
 .earn{margin:0 0 10px;padding:8px 12px;border-radius:8px;background:rgba(155,164,173,.08);color:var(--mu);font-size:13px}
 .earn.warn{background:rgba(245,184,75,.12);color:#F5B84B;font-weight:600}
 .chip{margin-left:8px;font-size:11px;padding:2px 7px;border-radius:999px;background:rgba(245,184,75,.14);color:#F5B84B;font-family:inherit;vertical-align:middle}
+.obs summary{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;gap:6px;align-items:baseline}
+.obs summary::-webkit-details-marker{display:none}
+.obs summary::before{content:"▸";color:var(--mu);margin-right:4px}
+.obs[open] summary::before{content:"▾"}
+.st{font-size:12px;padding:3px 8px;border-radius:999px;border:1px solid var(--ln);white-space:nowrap}
+.st.neu{color:var(--ac);border-color:var(--ac)}.st.aus{color:#F5B84B;border-color:#F5B84B}
+.tagx{margin-left:6px;font-size:11px;padding:1px 6px;border-radius:4px;background:var(--ln);color:var(--mu)}
 [hidden]{display:none!important}
 @media (max-width:760px){
  header{padding:12px 16px}.wrap{padding:12px 12px 32px}
  .status span.long,.desk{display:none!important}
  #levels{display:none!important}
+ .st{white-space:normal;display:inline-block;text-align:center}
  .stats{grid-template-columns:repeat(3,minmax(0,1fr))}
  .jtable thead{display:none}
  .jtable tr{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:12px 0;border-top:1px solid var(--ln)}
@@ -120,13 +128,20 @@ svg .hit{cursor:help}
     <div class="seg" id="range"><button aria-pressed="false" data-n="63">3M</button><button aria-pressed="true" data-n="126">6M</button><button aria-pressed="false" data-n="250">1J</button></div></div>
    <p id="earn" class="earn" hidden></p>
    <div id="chart"></div>
-   <div class="legend"><span><i style="background:var(--tx)"></i>Kurs</span><span><i style="background:var(--bl)"></i>30-W-Linie</span><span class="tl"><i style="background:var(--ac)"></i>Ziel</span><span class="tl"><i style="background:var(--rd)"></i>Stop</span><span class="tl"><i style="background:rgba(61,220,151,.5);height:8px"></i>Boden</span><span class="desk"><i style="background:#2B333B"></i>weitere Volumenzonen (Maus drüber zeigt Namen)</span></div>
+   <div class="legend"><span><i style="background:var(--tx)"></i>Kurs</span><span><i style="background:var(--bl)"></i>30-W-Linie</span><span class="lg-f3 lg-dip"><i style="background:var(--rd)"></i>Stop</span><span class="lg-f3"><i style="background:var(--ac)"></i>Ausbruch (20T-Hoch)</span><span class="lg-f3"><i style="background:#F5B84B"></i>Ausstieg (20T-Tief)</span><span class="lg-dip"><i style="background:var(--ac)"></i>Ziel</span><span class="lg-dip"><i style="background:rgba(61,220,151,.5);height:8px"></i>Boden</span><span class="desk"><i style="background:#2B333B"></i>weitere Volumenzonen (Maus drüber zeigt Namen)</span></div>
    <div class="levels num" id="levels"></div>
    <p class="mu" id="why" hidden style="margin:12px 0 0"></p>
    <div id="ladder-box" hidden style="max-width:560px"><div class="cap" style="margin-top:16px">Marken von oben nach unten</div><div id="ladder" class="num"></div></div>
   </section>
-  <section class="card desk scroll" style="padding:0"><table class="num" style="min-width:680px"><thead><tr><th>Wert</th><th class="r">Kurs</th><th class="r">Boden</th><th class="r">Stop</th><th class="r">Ziel</th><th class="r">CRV</th><th>Status</th></tr></thead><tbody id="cands"></tbody></table></section>
-  <div class="funnel num desk" id="funnel"></div>
+  <section class="card" style="padding:0">
+   <div class="cap" style="padding:14px 16px 0">F3-Ausbruch · Signale (Backtest bestanden)</div>
+   <table class="num"><thead><tr><th>Wert</th><th class="r">Kurs</th><th class="r">Stop</th><th class="r desk">Ausstieg</th><th class="r desk">Stück</th><th>Status</th></tr></thead><tbody id="f3rows"></tbody></table>
+  </section>
+  <details class="card obs desk" id="obs">
+   <summary><span class="cap" style="margin:0">Beobachtung: Dip-Liste</span> <span class="mu">· Backtest durchgefallen, nicht handeln</span> <span class="mu" id="obs-n"></span></summary>
+   <div class="scroll" style="margin-top:10px"><table class="num" style="min-width:640px"><thead><tr><th>Wert</th><th class="r">Kurs</th><th class="r">Boden</th><th class="r">Stop</th><th class="r">Ziel</th><th class="r">CRV</th><th>Status</th></tr></thead><tbody id="cands"></tbody></table></div>
+   <div class="funnel num" id="funnel" style="margin-top:12px"></div>
+  </details>
  </main>
  <aside>
   <section class="card decide" id="decide">
@@ -142,6 +157,8 @@ svg .hit{cursor:help}
    <p><b>RS:</b> relative Stärke gegen den Markt (SPY bzw. DAX-ETF), verglichen mit ihrem eigenen Jahresschnitt. Über 0 = stärker als der Markt.</p>
    <p><b>Jahr / Seit Tief:</b> Volumenprofil des Kalenderjahres bzw. ab dem tiefsten Kurs der letzten 6 Monate.</p>
    <p><b>VAH / VAL:</b> Ober- und Untergrenze der Zone mit 70 % des Volumens. <b>POC:</b> meistgehandelter Preis. <b>AVWAP:</b> volumengewichteter Durchschnittspreis seit dem Tief.</p>
+   <p><b>F3-Ausbruch:</b> Kauf, wenn der Schluss über dem Hoch der letzten 20 Tage und über der 200-Tage-Linie liegt. Stop 3 ATR darunter, Verkauf bei Schluss unter dem Tief der letzten 20 Tage. <b>Modell offen:</b> Position, die die Regel laut Backtest gerade hätte.</p>
+   <p><b>ATR:</b> durchschnittliche Tagesschwankung der letzten 14 Tage.</p>
    <p><b>CRV:</b> möglicher Gewinn bis zum Ziel geteilt durch das Risiko bis zum Stop.</p>
   </details>
  </aside>
@@ -155,6 +172,7 @@ svg .hit{cursor:help}
    <div class="bar"><div id="jprog" style="width:0"></div></div>
    <div class="mu" id="jprog-t" style="margin-top:6px;font-size:13px"></div>
    <div class="filter"><label for="jfilter" class="mu">Zeigen</label>
+    <select id="jstrat" aria-label="Verfahren"><option value="all">Alle Verfahren</option><option value="f3">F3-Ausbruch</option><option value="dip">Dip (Beobachtung)</option></select>
     <select id="jfilter"><option value="all">Alle</option><option value="">Offen</option><option value="genommen">Genommen</option><option value="verworfen">Verworfen</option><option value="regelfehler">Regelfehler</option></select></div>
    <table class="jtable"><thead><tr><th>Datum</th><th>Wert</th><th class="r">Kurs</th><th class="r">Stop</th><th class="r">Ziel</th><th class="r">CRV</th><th>Entscheidung</th><th style="width:40%">Grund</th><th></th></tr></thead><tbody id="jbody"></tbody></table>
   </section>

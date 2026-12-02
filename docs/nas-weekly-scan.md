@@ -15,6 +15,11 @@ Der Scanner läuft als Container, der nur kurz startet, scannt und sich beendet.
 - Der erste Lauf lädt ca. 12 Jahre je Symbol, spätere Läufe nur die neuen Tage.
 - Aufgabenplaner-Protokoll aktivieren, damit Fehlstarts sichtbar sind.
 
+## Abendlauf: F3-Signale + Dip-Liste zur Beobachtung
+Seit 02.12.2026 ist F3-Ausbruch das Hauptsignal (einzige Regel mit bestandenem Backtest).
+Die Dip-Liste läuft weiter, aber nur zur Beobachtung (Backtest durchgefallen, nicht handeln).
+Befehl im Aufgabenplaner bleibt unverändert (`python -m src.dip_scan`).
+
 ## Dip-Liste (abends)
 Gleiches Image, anderer Befehl (Aufgabenplaner Mo–Fr 22:30 Uhr, nach US-Börsenschluss):
 `docker run --rm --env-file .env -v /volume1/docker/trading-bot/data:/app/data trading-bot python -m src.dip_scan`

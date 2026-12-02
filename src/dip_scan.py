@@ -188,16 +188,23 @@ def _pct(a: float, b: float) -> str:
 
 
 def format_message(
-    result: DipResult, issues: list[md.DataIssue], today: dt.date, earnings_warn: Optional[dict[str, str]] = None
+    result: DipResult,
+    issues: list[md.DataIssue],
+    today: dt.date,
+    earnings_warn: Optional[dict[str, str]] = None,
+    observation: bool = False,
 ) -> str:
+    """Dip section. observation=True: marked as not tradable (the rule failed its backtest)."""
     warn = earnings_warn or {}
     c = result.candidates
-    lines = [f"📉 *Dip-Liste {today:%d.%m.%Y}*", ""]
+    head = ("👁 *Beobachtung: Dip-Liste* (Backtest durchgefallen, nicht handeln)" if observation
+            else f"📉 *Dip-Liste {today:%d.%m.%Y}*")
+    lines = [head, ""]
     if not c:
         lines.append("Heute kein Wert, der alle Regeln erfüllt.")
     for x in c:
         lines += [
-            f"🟢 *{x.name}* `{x.symbol}` – CRV {_n(x.crv, 1)}",
+            f"{'• ' if observation else '🟢 '}*{x.name}* `{x.symbol}` – CRV {_n(x.crv, 1)}",
             f"Kurs {_n(x.close)} ({_n(x.dip_pct, 1)} % unter Hoch)",
             f"Boden {_n(x.zone_price)} ({x.zone})",
             f"Stop {_n(x.stop)} ({_pct(x.stop, x.close)})",
@@ -215,11 +222,12 @@ def format_message(
     problems = md.format_issues(issues).replace("_", " ")
     if problems:
         lines.append(problems)
-    lines.append("_Keine Anlageberatung. Im Chart prüfen, dann im Journal eintragen._")
+    if not observation:
+        lines.append("_Keine Anlageberatung. Im Chart prüfen, dann im Journal eintragen._")
     return "\n".join(lines)
 
 
-JOURNAL_COLUMNS = [f.name for f in fields(DipCandidate)] + ["decision", "reason"]
+JOURNAL_COLUMNS = [f.name for f in fields(DipCandidate)] + ["decision", "reason", "strategy"]
 JOURNAL_DELIMITER = ";"  # German Excel/LibreOffice open this directly; numbers use decimal comma
 
 
@@ -229,14 +237,17 @@ def _migrate_legacy_journal(path: Path) -> None:
         return
     with open(path, newline="", encoding="utf-8-sig") as f:
         header = f.readline()
-    if JOURNAL_DELIMITER in header or "," not in header:
+    legacy_comma = JOURNAL_DELIMITER not in header and "," in header
+    if not legacy_comma and "strategy" in header:
         return
     with open(path, newline="", encoding="utf-8-sig") as f:
-        rows = list(csv.DictReader(f, delimiter=","))
+        rows = list(csv.DictReader(f, delimiter="," if legacy_comma else JOURNAL_DELIMITER))
     numeric = {fl.name for fl in fields(DipCandidate) if fl.type in ("float", float)}
     for r in rows:
-        for k in numeric & r.keys():
-            r[k] = (r[k] or "").replace(".", ",")
+        if legacy_comma:
+            for k in numeric & r.keys():
+                r[k] = (r[k] or "").replace(".", ",")
+        r["strategy"] = r.get("strategy") or "dip"  # every row before F3 came from the dip list
     tmp = path.with_suffix(".tmp")
     with open(tmp, "w", newline="", encoding="utf-8-sig") as f:
         w = csv.DictWriter(f, fieldnames=JOURNAL_COLUMNS, delimiter=JOURNAL_DELIMITER, extrasaction="ignore")
@@ -246,7 +257,7 @@ def _migrate_legacy_journal(path: Path) -> None:
     logger.info("Journal ins neue Format umgestellt (%d Zeilen)", len(rows))
 
 
-def append_journal(candidates: list[DipCandidate], path: Path = JOURNAL_PATH) -> int:
+def append_journal(candidates: list[DipCandidate], path: Path = JOURNAL_PATH, strategy: str = "dip") -> int:
     """Append new (date, symbol) rows; existing rows and manual entries stay untouched."""
     path.parent.mkdir(parents=True, exist_ok=True)
     _migrate_legacy_journal(path)
@@ -262,7 +273,7 @@ def append_journal(candidates: list[DipCandidate], path: Path = JOURNAL_PATH) ->
             w.writeheader()
         for c in new:
             row = {k: (str(v).replace(".", ",") if isinstance(v, float) else v) for k, v in asdict(c).items()}
-            w.writerow({**row, "decision": "", "reason": ""})
+            w.writerow({**row, "decision": "", "reason": "", "strategy": strategy})
     return len(new)
 
 
@@ -300,50 +311,8 @@ def set_decision(date: str, symbol: str, decision: str, reason: str, path: Path 
     return True
 
 
-def run() -> int:
-    today = dt.date.today()
-    names = load_universe_config()
-    symbols = list(names)
-    for bench in {benchmark_for(s) for s in symbols} | {DEFAULT_BENCHMARK}:
-        if bench not in symbols:
-            symbols.append(bench)
-    data, issues = md.load_universe(symbols)
-    data = {s: md.drop_unfinished_bar(s, df) for s, df in data.items()}  # only finished daily candles
-    today = max(df.index[-1] for df in data.values()).date()
-    result = dip_scan(data, names, today)
-
-    from . import earnings
-    from .weekly_scan import scan
-
-    rows = scan(data, names, today)
-    watch = {c.symbol for c in result.candidates + list(result.near_misses)} | {r.symbol for r in rows if r.candidate}
-    calendar_today = dt.date.today()
-    reports = earnings.next_earnings(sorted(watch), calendar_today)
-    warn = {s: w for s, d in reports.items() if (w := earnings.warning(d, calendar_today))}
-    message = format_message(result, issues, today, warn)
-    print(message)
-
-    token, chat_id = get_telegram_credentials()
-    if token and chat_id:
-        send_telegram_message(token, chat_id, message)
-    else:
-        logger.warning("TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID nicht gesetzt, nur Konsolenausgabe")
-
-    # the alert is out; journal and dashboard problems must not stop it
-    try:
-        logger.info("Journal: %d neue Zeile(n)", append_journal(result.candidates))
-    except Exception:
-        logger.exception("Journal konnte nicht geschrieben werden")
-    try:
-        from .dashboard_data import build_snapshot, write_snapshot
-
-        write_snapshot(build_snapshot(data, rows, result, issues, today, reports=reports, warnings=warn))
-        logger.info("Dashboard-Daten geschrieben")
-    except Exception:
-        logger.exception("Dashboard-Snapshot fehlgeschlagen")
-    return 0
-
-
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    from .evening import run
+
     sys.exit(run())

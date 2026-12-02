@@ -60,7 +60,10 @@ def f3(df: pd.DataFrame, breakout: int = 20, exit_days: int = 20, stop_atr: floa
     return Signals(entry.fillna(False), stop, exit_close.fillna(False))
 
 
-def simulate(symbol: str, df: pd.DataFrame, strategy: Strategy, cost: float = COST_PER_SIDE) -> list[Trade]:
+def simulate(
+    symbol: str, df: pd.DataFrame, strategy: Strategy, cost: float = COST_PER_SIDE, state: Optional[dict] = None
+) -> list[Trade]:
+    """Closed trades. If `state` is given, it receives the still-open position (or None) under "open"."""
     sig = strategy(df)
     o, h, l = df["Open"].to_numpy(), df["High"].to_numpy(), df["Low"].to_numpy()
     entry_sig, stop_sig, exit_sig = sig.entry.to_numpy(), sig.stop.to_numpy(), sig.exit_close.to_numpy()
@@ -89,6 +92,8 @@ def simulate(symbol: str, df: pd.DataFrame, strategy: Strategy, cost: float = CO
                 in_pos, pos_entry, pos_stop, pos_date = True, o[i], stop, idx[i]
                 if l[i] <= pos_stop:  # stopped out on the entry day
                     close_trade(i, pos_stop)
+    if state is not None:
+        state["open"] = {"entry_date": pos_date, "entry": pos_entry, "stop": pos_stop} if in_pos else None
     return trades  # a still-open position is not counted
 
 

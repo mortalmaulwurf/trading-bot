@@ -69,6 +69,12 @@ def _sma30w(daily: pd.DataFrame) -> list[dict[str, Any]]:
     return [{"d": f"{i:%Y-%m-%d}", "v": round(float(v), 4)} for i, v in sma.items() if i >= start]
 
 
+def _chart(daily: pd.DataFrame) -> dict[str, Any]:
+    zones = compute_zones(daily)
+    return {"levels": [{"name": l.name, "price": l.price} for l in zones.levels],
+            "bars": _bars(daily), "profile": _profile(daily), "sma30w": _sma30w(daily)}
+
+
 def _candidate(c: dip.DipCandidate, daily: pd.DataFrame, status: str) -> dict[str, Any]:
     shares, real_risk = position_size(c.close, c.stop)
     zones = compute_zones(daily)
@@ -104,6 +110,7 @@ def build_snapshot(
     now: Optional[dt.datetime] = None,
     reports: Optional[dict[str, Optional[dt.date]]] = None,
     warnings: Optional[dict[str, str]] = None,
+    f3: Optional[list] = None,
 ) -> dict[str, Any]:
     reports, warnings = reports or {}, warnings or {}
 
@@ -118,6 +125,7 @@ def build_snapshot(
         "generated_at": (now or dt.datetime.now(dt.timezone.utc)).isoformat(timespec="minutes"),
         "date": f"{today:%Y-%m-%d}",
         "funnel": result.funnel,
+        "f3": [{**asdict(x), **_chart(cut(x.symbol)), **earn(x.symbol)} for x in (f3 or [])],
         "candidates": [{**_candidate(c, cut(c.symbol), "kandidat"), **earn(c.symbol)} for c in result.candidates],
         "near_misses": [{**_candidate(c, cut(c.symbol), "knapp"), **earn(c.symbol)} for c in result.near_misses],
         "weekly": [{**_weekly(r, cut(r.symbol), today), **earn(r.symbol)} for r in rows if r.candidate],
