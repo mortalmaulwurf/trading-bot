@@ -116,3 +116,12 @@ def test_drop_unfinished_bar_respects_exchange_close():
     assert len(_md.drop_unfinished_bar("AAPL", df, evening)) == 2
     next_morning = _dt.datetime(2026, 12, 3, 7, 0, tzinfo=utc)  # older bar is never touched
     assert len(_md.drop_unfinished_bar("AAPL", df, next_morning)) == 2
+
+
+def test_broken_last_bar_is_dropped_with_warning_not_error(tmp_path):
+    bars = make_bars()
+    bars.iloc[-1, bars.columns.get_loc("High")] = bars["Low"].iloc[-1] * 0.5  # High below Low
+    df, issues = md.load_history("X", cache_dir=tmp_path, fetchers=[lambda s, d: bars.copy()], today=TODAY)
+    assert len(df) == len(bars) - 1
+    assert not any(i.severity == "error" for i in issues)
+    assert any("unvollständig" in i.message for i in issues)

@@ -85,6 +85,14 @@ def _normalize(df: pd.DataFrame) -> pd.DataFrame:
     return out.dropna(subset=["Open", "High", "Low", "Close"])
 
 
+def _bad_ohlc(df: pd.DataFrame) -> pd.Series:
+    return (
+        (df["High"] < df[["Open", "Close", "Low"]].max(axis=1))
+        | (df["Low"] > df[["Open", "Close", "High"]].min(axis=1))
+        | (df[["Open", "High", "Low", "Close"]] <= 0).any(axis=1)
+    )
+
+
 def validate(
     df: pd.DataFrame,
     symbol: str,
@@ -108,11 +116,7 @@ def validate(
     if stale > max_stale_days:
         issues.append(DataIssue(symbol, "error", f"letzte Kerze {df.index[-1].date()} ist {stale} Tage alt"))
 
-    bad_ohlc = (
-        (df["High"] < df[["Open", "Close", "Low"]].max(axis=1))
-        | (df["Low"] > df[["Open", "Close", "High"]].min(axis=1))
-        | (df[["Open", "High", "Low", "Close"]] <= 0).any(axis=1)
-    )
+    bad_ohlc = _bad_ohlc(df)
     if bad_ohlc.any():
         issues.append(DataIssue(symbol, "error", f"{int(bad_ohlc.sum())} Kerzen mit unmöglichen OHLC-Werten"))
 
@@ -190,6 +194,10 @@ def load_history(
         merged = fresh if cached.empty else pd.concat([cached[cached.index < fresh.index[0]], fresh])
 
     merged = merged[merged.index >= pd.Timestamp(full_start)]
+    # a broken last bar is usually the source's still-running day: drop it instead of losing the symbol
+    if not merged.empty and _bad_ohlc(merged.iloc[-1:]).any():
+        merged = merged.iloc[:-1]
+        issues.append(DataIssue(symbol, "warning", "letzte Kerze unvollständig geliefert, ignoriert"))
     cache_dir.mkdir(parents=True, exist_ok=True)
     merged.to_csv(path)
     issues.extend(validate(merged, symbol, today=today))

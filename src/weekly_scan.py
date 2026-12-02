@@ -109,7 +109,7 @@ def format_message(rows: list[ScanRow], issues: list[md.DataIssue], today: dt.da
     cands = [r for r in rows if r.candidate]
     lines = [f"📊 *Wochen-Scan* {today:%d.%m.%Y} – {len(cands)} Kandidat(en) von {len(rows)}"]
     for r in cands:
-        lines.append(f"• *{r.name}* ({r.symbol}) Phase 2 · RS {r.rs:+.1%} vs {r.benchmark} · "
+        lines.append(f"• *{r.name}* `{r.symbol}` Phase 2 · RS {r.rs:+.1%} vs `{r.benchmark}` · "
                      f"{(r.close / r.sma30 - 1):+.1%} über 30-W-Linie")
     if not cands:
         lines.append("Keine Phase-2-Werte mit positiver relativer Stärke.")
