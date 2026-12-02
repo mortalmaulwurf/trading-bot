@@ -96,6 +96,10 @@ svg .hit{cursor:help}
 .tgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .tgrid label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mu)}
 .tgrid input{height:40px;background:var(--bg);border:1px solid var(--ln);border-radius:8px;padding:0 10px;min-width:0;font-family:var(--mono)}
+.ttab{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px}
+.ttab th,.ttab td{padding:6px 4px;border-top:1px solid var(--ln);text-align:right}
+.ttab th:first-child,.ttab td:first-child{text-align:left}
+.ttab tr.hl td{background:rgba(61,220,151,.08)}
 .tchk{font-size:13px;padding:7px 10px;border-radius:8px;margin-top:6px}
 .tchk.ok{background:rgba(61,220,151,.10);color:var(--ac)}.tchk.no{background:rgba(255,107,94,.12);color:var(--rd)}.tchk.info{background:rgba(245,184,75,.12);color:#F5B84B}
 [hidden]{display:none!important}
@@ -158,16 +162,20 @@ svg .hit{cursor:help}
   <section class="card"><div class="cap">Risiko (Regeln)</div><div id="risk"></div></section>
   <section class="card" id="turbo" hidden>
    <div class="cap">Mit Turbo umsetzen (Knock-out long)</div>
+   <div class="seg" id="t-mode" style="margin:0 0 10px"><button aria-pressed="true" data-m="plan">Neuer Trade</button><button aria-pressed="false" data-m="pos">Laufende Position</button></div>
    <p class="mu" style="font-size:12px;margin:-4px 0 10px">Werte vom Produkt eintragen (Produktseite beim Broker). Einstieg und Stop kommen vom Signal. Rechenhilfe, keine Orders.</p>
    <div class="tgrid">
     <label>KO-Schwelle<input id="t-ko" inputmode="decimal" placeholder="Basiswert"></label>
     <label>Bezugsverhältnis<input id="t-ratio" inputmode="decimal" placeholder="z. B. 0,1"></label>
-    <label>Briefkurs €<input id="t-ask" inputmode="decimal" placeholder="leer = berechnet"></label>
+    <label class="tm-plan">Briefkurs €<input id="t-ask" inputmode="decimal" placeholder="leer = berechnet"></label>
+    <label class="tm-pos">Kaufkurs €<input id="t-buy" inputmode="decimal"></label>
+    <label class="tm-pos">Stückzahl<input id="t-qty" inputmode="numeric"></label>
+    <label class="tm-pos">Geldkurs jetzt €<input id="t-bid" inputmode="decimal"></label>
     <label id="t-fx-l">EUR/USD<input id="t-fx" inputmode="decimal"></label>
     <label>Gebühr je Order €<input id="t-fee" inputmode="decimal"></label>
     <label>Spread je Stück €<input id="t-spread" inputmode="decimal"></label>
     <label>Finanzierung % p.a.<input id="t-rate" inputmode="decimal"></label>
-    <label>Haltedauer Tage<input id="t-days" inputmode="numeric"></label>
+    <label class="tm-plan">Haltedauer Tage<input id="t-days" inputmode="numeric"></label>
    </div>
    <div id="t-out" class="num" style="margin-top:12px"></div>
   </section>

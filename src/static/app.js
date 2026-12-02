@@ -256,7 +256,7 @@ function renderSelected() {
     document.querySelectorAll("#decide [data-d]").forEach((b) => b.classList.toggle("on", b.dataset.d === row.decision));
   }
   $("risk").replaceChildren(...riskRows(f3 || trade ? it : null));
-  $("turbo").hidden = !(f3 && it.status !== "ausstieg") && !(trade && it.status === "kandidat");
+  $("turbo").hidden = !f3 && !(trade && it.status === "kandidat");
   if (!$("turbo").hidden && typeof turbo === "function") { tFields(it); turbo(it); }
   document.querySelectorAll("[data-pick]").forEach((el) => el.classList.toggle("sel", el.dataset.pick === `${it.kind}:${it.symbol}`));
 }
@@ -437,11 +437,15 @@ const num = (v) => { const t = String(v || "").trim().replace(/\s/g, ""); if (!t
 function tFields(it) {
   const g = tStore.global, p = tStore.sym[it.symbol] || {};
   $("t-ko").value = p.ko || ""; $("t-ratio").value = p.ratio || ""; $("t-ask").value = p.ask || "";
+  $("t-buy").value = p.buy || ""; $("t-qty").value = p.qty || ""; $("t-bid").value = p.bid || "";
+  tMode = p.mode || (it.kind === "f3" && it.status !== "neu" ? "pos" : "plan");
+  tModeUi();
   $("t-fee").value = g.fee; $("t-spread").value = g.spread; $("t-rate").value = g.rate; $("t-days").value = g.days; $("t-fx").value = g.fx;
   $("t-fx-l").hidden = it.currency === "EUR";
 }
 
 function turbo(it) {
+  if (tMode === "pos") return turboPos(it);
   const box = $("t-out");
   const fx = it.currency === "EUR" ? 1 : num($("t-fx").value);
   const ko = num($("t-ko").value), ratio = num($("t-ratio").value);
@@ -489,10 +493,76 @@ function turbo(it) {
   box.replaceChildren(...out);
 }
 
-["t-ko", "t-ratio", "t-ask"].forEach((id) => $(id).addEventListener("input", () => {
+function tSym() {
   const it = state.sel; if (!it) return;
-  tStore.sym[it.symbol] = { ko: $("t-ko").value, ratio: $("t-ratio").value, ask: $("t-ask").value }; tSave(); turbo(it);
-}));
+  tStore.sym[it.symbol] = { ko: $("t-ko").value, ratio: $("t-ratio").value, ask: $("t-ask").value,
+    buy: $("t-buy").value, qty: $("t-qty").value, bid: $("t-bid").value, mode: tMode };
+  tSave(); turbo(it);
+}
+["t-ko", "t-ratio", "t-ask", "t-buy", "t-qty", "t-bid"].forEach((id) => $(id).addEventListener("input", tSym));
+let tMode = "plan";
+function tModeUi() {
+  document.querySelectorAll("#t-mode button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.m === tMode)));
+  document.querySelectorAll("#turbo .tm-plan").forEach((el) => { el.hidden = tMode !== "plan"; });
+  document.querySelectorAll("#turbo .tm-pos").forEach((el) => { el.hidden = tMode !== "pos"; });
+}
+document.querySelectorAll("#t-mode button").forEach((b) => b.addEventListener("click", () => { tMode = b.dataset.m; tModeUi(); tSym(); }));
+
+// running position: where are stop and exit line in product prices, what if I sell part now
+function turboPos(it) {
+  const box = $("t-out");
+  const fx = it.currency === "EUR" ? 1 : num($("t-fx").value);
+  const ko = num($("t-ko").value), ratio = num($("t-ratio").value);
+  const buy = num($("t-buy").value), n = Math.round(num($("t-qty").value)), bid = num($("t-bid").value);
+  const fee = num($("t-fee").value) || 0, spr = num($("t-spread").value) || 0;
+  const risk = state.snap.rules.risk_per_trade_eur;
+  const row = (a, b, cls) => h("div", { class: "kv" }, h("span", { class: "mu", text: a }), h("span", { class: cls || "", text: b }));
+  const chk = (cls, text) => h("div", { class: `tchk ${cls}`, text });
+  if (!(ko > 0 && ratio > 0 && fx > 0 && buy > 0 && n > 0 && bid >= 0)) {
+    box.replaceChildren(chk("info", "KO, Bezugsverhältnis, Kaufkurs, Stückzahl und aktuellen Geldkurs eintragen.")); return;
+  }
+  const idxNow = ko + bid * fx / ratio;                  // underlying implied by the product price
+  const at = (idx) => Math.max(bid + (idx - idxNow) * ratio / fx, 0);
+  const exitIdx = it.kind === "f3" ? Math.max(it.stop, it.exit_level) : it.stop;
+  const exitName = it.kind === "f3" && it.exit_level > it.stop ? "Ausstieg (20T-Tief, Schlusskurs)" : "Stop";
+  const pStop = at(it.stop) - spr, pExit = at(exitIdx) - spr;
+  const now = n * (bid - buy) - 2 * fee;
+  const atExit = n * (pExit - buy) - 2 * fee;
+  const pBE = buy + 2 * fee / n;
+  const idxBE = idxNow + (pBE - bid) * fx / ratio;
+  const fees = (k) => fee * (1 + (k > 0 ? 1 : 0) + (n - k > 0 ? 1 : 0));
+  const worst = (k) => k * (bid - buy) + (n - k) * (pExit - buy) - fees(k);
+  const out = [
+    row("Ergebnis jetzt", `${now >= 0 ? "+" : ""}${de(now)} €`, now >= 0 ? "ac" : "rd"),
+    row("Basiswert laut Produkt", `${de(idxNow)} (Schluss ${de(it.close)})`),
+    row("Stop im Produkt", `${de(pStop)} € (Basiswert ${de(it.stop)})`, "rd"),
+  ];
+  if (exitIdx !== it.stop) out.push(row("Ausstieg im Produkt", `${de(pExit)} € (Basiswert ${de(exitIdx)})`));
+  out.push(row(`Ergebnis bei ${exitIdx !== it.stop ? "Ausstieg" : "Stop"}`, `${atExit >= 0 ? "+" : ""}${de(atExit)} €`, atExit >= 0 ? "ac" : "rd"));
+  out.push(row("Break-even", `${de(pBE)} € (Basiswert ${de(idxBE)})`));
+  out.push(row("Hebel jetzt", bid > 0 ? `${de(idxNow * ratio / fx / bid, 1)}×` : "–"));
+  if (Math.abs(idxNow / it.close - 1) > 0.03) out.push(chk("info", `Basiswert laut Produkt weicht ${de(pct(idxNow, it.close), 1)} % vom letzten Schluss ab. Normal, wenn sich der Kurs seitdem bewegt hat, sonst KO oder Bezugsverhältnis prüfen.`));
+  const koDist = idxNow - ko, exitDist = idxNow - exitIdx;
+  out.push(koDist >= 2 * exitDist ? chk("ok", `KO ${de(koDist / idxNow * 100, 1)} % entfernt, ${exitName} ${de(exitDist / idxNow * 100, 1)} %.`)
+    : chk("info", `KO nur ${de(koDist / idxNow * 100, 1)} % entfernt, ${exitName} ${de(exitDist / idxNow * 100, 1)} %: wenig Puffer bei Kurslücken.`));
+  out.push(atExit >= 0 ? chk("ok", `Gewinn abgesichert: Auch beim ${exitName.split(" (")[0]} bleiben +${de(atExit)} €.`)
+    : atExit >= -risk ? chk("ok", `Schlimmstenfalls ${de(atExit)} € beim ${exitName.split(" (")[0]}, innerhalb deiner ${de(risk, 0)} €.`)
+    : chk("no", `Beim ${exitName.split(" (")[0]} ${de(atExit)} €, mehr als deine ${de(risk, 0)} €.`));
+  if (n > 1 && n <= 40) {
+    let kMin = null;
+    for (let k = 0; k <= n; k++) if (worst(k) >= -risk) { kMin = k; break; }
+    const rows = [];
+    for (let k = 0; k <= n; k++) {
+      const w = worst(k), real = k * (bid - buy) - (k > 0 ? fee : 0);
+      rows.push(h("tr", { class: k === kMin && kMin > 0 ? "hl" : "" }, h("td", { text: `${k} / ${n - k}` }),
+        h("td", { class: real >= 0 ? "ac" : "rd", text: de(real) }), h("td", { class: w >= 0 ? "ac" : "rd", text: de(w) })));
+    }
+    out.push(h("div", { class: "cap", style: "margin-top:12px", text: "Teilverkauf jetzt: verkaufen / behalten" }));
+    out.push(h("table", { class: "ttab num" }, h("thead", {}, h("tr", {}, h("th", { text: "Stück" }), h("th", { text: "Jetzt gesichert €" }), h("th", { text: `Schlimmstenfalls €` }))), h("tbody", {}, ...rows)));
+    out.push(h("div", { class: "mu", style: "font-size:12px;margin-top:4px", text: "Rest läuft bis zum Ausstieg bzw. Stop. Gebühren je Order eingerechnet. Teilverkauf ist nicht Teil der getesteten F3-Regel." }));
+  }
+  box.replaceChildren(...out);
+}
 ["t-fee", "t-spread", "t-rate", "t-days", "t-fx"].forEach((id) => $(id).addEventListener("input", () => {
   tStore.global = { fee: $("t-fee").value, spread: $("t-spread").value, rate: $("t-rate").value, days: $("t-days").value, fx: $("t-fx").value };
   tSave(); if (state.sel) turbo(state.sel);
