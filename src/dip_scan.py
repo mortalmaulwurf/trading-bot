@@ -198,9 +198,33 @@ JOURNAL_COLUMNS = [f.name for f in fields(DipCandidate)] + ["decision", "reason"
 JOURNAL_DELIMITER = ";"  # German Excel/LibreOffice open this directly; numbers use decimal comma
 
 
+def _migrate_legacy_journal(path: Path) -> None:
+    """Rewrite a journal from the first version (comma separated, decimal point) in the current format."""
+    if not path.exists() or path.stat().st_size == 0:
+        return
+    with open(path, newline="", encoding="utf-8-sig") as f:
+        header = f.readline()
+    if JOURNAL_DELIMITER in header or "," not in header:
+        return
+    with open(path, newline="", encoding="utf-8-sig") as f:
+        rows = list(csv.DictReader(f, delimiter=","))
+    numeric = {fl.name for fl in fields(DipCandidate) if fl.type in ("float", float)}
+    for r in rows:
+        for k in numeric & r.keys():
+            r[k] = (r[k] or "").replace(".", ",")
+    tmp = path.with_suffix(".tmp")
+    with open(tmp, "w", newline="", encoding="utf-8-sig") as f:
+        w = csv.DictWriter(f, fieldnames=JOURNAL_COLUMNS, delimiter=JOURNAL_DELIMITER, extrasaction="ignore")
+        w.writeheader()
+        w.writerows(rows)
+    tmp.replace(path)
+    logger.info("Journal ins neue Format umgestellt (%d Zeilen)", len(rows))
+
+
 def append_journal(candidates: list[DipCandidate], path: Path = JOURNAL_PATH) -> int:
     """Append new (date, symbol) rows; existing rows and manual entries stay untouched."""
     path.parent.mkdir(parents=True, exist_ok=True)
+    _migrate_legacy_journal(path)
     existing: set[tuple[str, str]] = set()
     if path.exists():
         with open(path, newline="", encoding="utf-8-sig") as f:
@@ -222,6 +246,7 @@ MAX_REASON_LEN = 300
 
 
 def read_journal(path: Path = JOURNAL_PATH) -> list[dict[str, str]]:
+    _migrate_legacy_journal(path)
     if not path.exists():
         return []
     with open(path, newline="", encoding="utf-8-sig") as f:
@@ -261,21 +286,26 @@ def run() -> int:
     result = dip_scan(data, names, today)
     message = format_message(result, issues, today)
     print(message)
-    added = append_journal(result.candidates)
-    logger.info("Journal: %d neue Zeile(n)", added)
-    try:
-        from .dashboard_data import build_snapshot, write_snapshot
-        from .weekly_scan import scan
-
-        write_snapshot(build_snapshot(data, scan(data, names, today), result, issues, today))
-    except Exception:  # the dashboard must never stop the alert
-        logger.exception("Dashboard-Snapshot fehlgeschlagen")
 
     token, chat_id = get_telegram_credentials()
     if token and chat_id:
         send_telegram_message(token, chat_id, message)
     else:
         logger.warning("TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID nicht gesetzt, nur Konsolenausgabe")
+
+    # the alert is out; journal and dashboard problems must not stop it
+    try:
+        logger.info("Journal: %d neue Zeile(n)", append_journal(result.candidates))
+    except Exception:
+        logger.exception("Journal konnte nicht geschrieben werden")
+    try:
+        from .dashboard_data import build_snapshot, write_snapshot
+        from .weekly_scan import scan
+
+        write_snapshot(build_snapshot(data, scan(data, names, today), result, issues, today))
+        logger.info("Dashboard-Daten geschrieben")
+    except Exception:
+        logger.exception("Dashboard-Snapshot fehlgeschlagen")
     return 0
 
 

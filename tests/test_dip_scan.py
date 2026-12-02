@@ -148,3 +148,16 @@ def test_message_shows_candidate_block_in_german_format():
     msg = d.format_message(d.DipResult([cand()], {"a": 36, "b": 12, "c": 8, "d": 6, "e": 1}), [], TODAY)
     assert "🟢 *Aaa* `AAA` – CRV 3,0" in msg and "Stop 95,00 (-5,0 %)" in msg
     assert "36 Werte → 12 im Trend" in msg
+
+
+def test_legacy_comma_journal_is_migrated(tmp_path):
+    path = tmp_path / "j.csv"
+    path.write_text(
+        ",".join(d.JOURNAL_COLUMNS) + "\n"
+        "2026-11-30,MSFT,Microsoft,487.2,520.0,6.3,Jahr VAH,482.17,-1.0,469.21,Bewegung POC,492.67,0.3,,\n",
+        encoding="utf-8",
+    )
+    assert d.append_journal([cand("AAA")], path) == 1
+    rows = d.read_journal(path)
+    assert [r["symbol"] for r in rows] == ["MSFT", "AAA"]
+    assert rows[0]["close"] == "487,2" and rows[0]["zone"] == "Jahr VAH"
