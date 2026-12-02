@@ -97,7 +97,7 @@ def build_snapshot(
         return data[sym][data[sym].index <= pd.Timestamp(today)]
 
     return {
-        "generated_at": (now or dt.datetime.now()).isoformat(timespec="minutes"),
+        "generated_at": (now or dt.datetime.now(dt.timezone.utc)).isoformat(timespec="minutes"),
         "date": f"{today:%Y-%m-%d}",
         "funnel": result.funnel,
         "candidates": [_candidate(c, cut(c.symbol), "kandidat") for c in result.candidates],
