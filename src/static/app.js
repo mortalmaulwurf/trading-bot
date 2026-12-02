@@ -46,7 +46,7 @@ const SAME = (a, b) => Math.abs(a - b) < 0.006 * Math.max(1, b / 100);
 function tradeItem(c) { return { ...c, kind: "trade" }; }
 function watchItem(w) {
   return { kind: "watch", symbol: w.symbol, name: w.name, close: w.last, currency: w.currency, dip_pct: w.dip_pct,
-    rs: w.rs, stage: w.stage, sma30: w.sma30, levels: w.levels, bars: w.bars, profile: w.profile, sma30w: w.sma30w };
+    rs: w.rs, stage: w.stage, sma30: w.sma30, earnings: w.earnings, earnings_warning: w.earnings_warning, levels: w.levels, bars: w.bars, profile: w.profile, sma30w: w.sma30w };
 }
 
 // every horizontal mark once; zones on the same price as target/floor are merged into that mark
@@ -196,6 +196,11 @@ function renderSelected() {
   $("c-sub").textContent = trade
     ? `${de(it.close)} ${it.currency} · ${sgn(-it.dip_pct)} vom 20T-Hoch · CRV ${de(it.crv, 1)}`
     : `${de(it.close)} ${it.currency} · Phase ${it.stage} · RS ${it.rs == null ? "–" : sgn(it.rs * 100)} · ${sgn(pct(it.close, it.sma30))} zur 30-W-Linie`;
+  $("earn").hidden = !it.earnings_warning && !it.earnings;
+  $("earn").className = "earn" + (it.earnings_warning ? " warn" : "");
+  $("earn").textContent = it.earnings_warning
+    ? `${it.earnings_warning}: An diesem Tag kann der Kurs über Nacht unter den Stop springen.`
+    : it.earnings ? `Nächste Zahlen: ${new Date(it.earnings).toLocaleDateString("de-DE")}` : "";
   drawChart(it);
   $("levels").hidden = !trade;
   if (trade) {
@@ -260,7 +265,8 @@ function renderToday() {
   $("cands").replaceChildren(...(items.length ? items.map((c) =>
     h("tr", { "data-pick": `trade:${c.symbol}`, class: c.status === "kandidat" ? "" : "dim", tabindex: 0, onclick: () => select(c),
       onkeydown: (e) => { if (e.key === "Enter") select(c); } },
-      h("td", {}, h("b", { text: c.name }), " ", h("span", { class: "mu", text: c.symbol })),
+      h("td", {}, h("b", { text: c.name }), " ", h("span", { class: "mu", text: c.symbol }),
+        c.earnings_warning ? h("span", { class: "chip", title: c.earnings_warning, text: "Zahlen" }) : null),
       h("td", { class: "r", text: de(c.close) }), h("td", { class: "r", text: de(c.zone_price) }),
       h("td", { class: "r rd", text: de(c.stop) }), h("td", { class: "r ac", text: de(c.target) }),
       h("td", { class: "r", text: de(c.crv, 1) }), h("td", { class: "mu", text: c.status === "kandidat" ? "Kandidat" : "knapp verfehlt" })))
@@ -271,7 +277,7 @@ function renderToday() {
   $("weekly").replaceChildren(...(sn.weekly.length ? sn.weekly.map((w) => {
     const it = watchItem(w);
     return h("button", { class: "wk", "data-pick": `watch:${w.symbol}`, onclick: () => select(it) },
-      h("span", {}, w.name, h("small", { text: w.symbol })),
+      h("span", {}, w.name, w.earnings_warning ? h("span", { class: "chip", title: w.earnings_warning, text: "Zahlen" }) : null, h("small", { text: w.symbol })),
       h("span", { class: "ac num", text: w.rs == null ? "–" : sgn(w.rs * 100) }), spark(w.spark));
   }) : [h("div", { class: "empty", text: "Keine Phase-2-Werte." })]));
 

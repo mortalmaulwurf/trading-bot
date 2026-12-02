@@ -102,7 +102,15 @@ def build_snapshot(
     issues: list[md.DataIssue],
     today: dt.date,
     now: Optional[dt.datetime] = None,
+    reports: Optional[dict[str, Optional[dt.date]]] = None,
+    warnings: Optional[dict[str, str]] = None,
 ) -> dict[str, Any]:
+    reports, warnings = reports or {}, warnings or {}
+
+    def earn(sym: str) -> dict[str, Optional[str]]:
+        d = reports.get(sym)
+        return {"earnings": d.isoformat() if d else None, "earnings_warning": warnings.get(sym)}
+
     def cut(sym: str) -> pd.DataFrame:
         return data[sym][data[sym].index <= pd.Timestamp(today)]
 
@@ -110,9 +118,9 @@ def build_snapshot(
         "generated_at": (now or dt.datetime.now(dt.timezone.utc)).isoformat(timespec="minutes"),
         "date": f"{today:%Y-%m-%d}",
         "funnel": result.funnel,
-        "candidates": [_candidate(c, cut(c.symbol), "kandidat") for c in result.candidates],
-        "near_misses": [_candidate(c, cut(c.symbol), "knapp") for c in result.near_misses],
-        "weekly": [_weekly(r, cut(r.symbol), today) for r in rows if r.candidate],
+        "candidates": [{**_candidate(c, cut(c.symbol), "kandidat"), **earn(c.symbol)} for c in result.candidates],
+        "near_misses": [{**_candidate(c, cut(c.symbol), "knapp"), **earn(c.symbol)} for c in result.near_misses],
+        "weekly": [{**_weekly(r, cut(r.symbol), today), **earn(r.symbol)} for r in rows if r.candidate],
         "issues": [f"{i.symbol}: {i.message}" for i in issues],
         "rules": {
             "dip_min_pct": dip.DIP_MIN_PCT, "zone_tol_pct": dip.ZONE_TOL_PCT, "min_crv": dip.MIN_CRV,

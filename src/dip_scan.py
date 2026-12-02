@@ -167,7 +167,10 @@ def _pct(a: float, b: float) -> str:
     return f"{(a / b - 1) * 100:+.1f} %".replace(".", ",")
 
 
-def format_message(result: DipResult, issues: list[md.DataIssue], today: dt.date) -> str:
+def format_message(
+    result: DipResult, issues: list[md.DataIssue], today: dt.date, earnings_warn: Optional[dict[str, str]] = None
+) -> str:
+    warn = earnings_warn or {}
     c = result.candidates
     lines = [f"📉 *Dip-Liste {today:%d.%m.%Y}*", ""]
     if not c:
@@ -179,8 +182,10 @@ def format_message(result: DipResult, issues: list[md.DataIssue], today: dt.date
             f"Boden {_n(x.zone_price)} ({x.zone})",
             f"Stop {_n(x.stop)} ({_pct(x.stop, x.close)})",
             f"Ziel {_n(x.target)} ({_pct(x.target, x.close)}, {x.target_name})",
-            "",
         ]
+        if x.symbol in warn:
+            lines.append(f"⚠️ {warn[x.symbol]}: Kurs kann über Nacht unter den Stop springen")
+        lines.append("")
     if result.near_misses:
         lines.append("Knapp verfehlt: " + ", ".join(f"{x.name} {_n(x.crv, 1)}" for x in result.near_misses))
     f = list(result.funnel.values())
@@ -286,7 +291,16 @@ def run() -> int:
     data = {s: md.drop_unfinished_bar(s, df) for s, df in data.items()}  # only finished daily candles
     today = max(df.index[-1] for df in data.values()).date()
     result = dip_scan(data, names, today)
-    message = format_message(result, issues, today)
+
+    from . import earnings
+    from .weekly_scan import scan
+
+    rows = scan(data, names, today)
+    watch = {c.symbol for c in result.candidates + list(result.near_misses)} | {r.symbol for r in rows if r.candidate}
+    calendar_today = dt.date.today()
+    reports = earnings.next_earnings(sorted(watch), calendar_today)
+    warn = {s: w for s, d in reports.items() if (w := earnings.warning(d, calendar_today))}
+    message = format_message(result, issues, today, warn)
     print(message)
 
     token, chat_id = get_telegram_credentials()
@@ -302,9 +316,8 @@ def run() -> int:
         logger.exception("Journal konnte nicht geschrieben werden")
     try:
         from .dashboard_data import build_snapshot, write_snapshot
-        from .weekly_scan import scan
 
-        write_snapshot(build_snapshot(data, scan(data, names, today), result, issues, today))
+        write_snapshot(build_snapshot(data, rows, result, issues, today, reports=reports, warnings=warn))
         logger.info("Dashboard-Daten geschrieben")
     except Exception:
         logger.exception("Dashboard-Snapshot fehlgeschlagen")
