@@ -104,8 +104,11 @@ def simulate_dip(
     for i in range(MIN_HISTORY, len(daily)):
         # 1) enter at today's open on yesterday's signal
         if pos is None and signal is not None:
-            if signal.stop < o[i] < signal.target:
-                pos = _Pos(o[i], signal.stop, o[i] - signal.stop, signal.target, idx[i], signal.stop)
+            planned_risk = signal.close - signal.stop
+            if planned_risk > 0 and signal.stop < o[i] < signal.target:
+                # position size is fixed at the signal (15 EUR / (close - stop)), as on the dashboard;
+                # R is measured against that planned risk, not against the gap-shrunk risk at the open
+                pos = _Pos(o[i], signal.stop, planned_risk, signal.target, idx[i], signal.stop)
             signal = None
         # 2) manage the open position during today's bar (stop is checked before the target: conservative)
         if pos is not None:
@@ -197,6 +200,9 @@ def main() -> int:
         print(line(f"Plateau {label}", t))
 
     if plan:
+        worst = sorted(plan, key=lambda t: t.r)[:3]
+        print("Schlechteste Trades: " + " · ".join(
+            f"{t.symbol} {t.entry_date:%d.%m.%Y} {t.r:+.1f} R (Einstieg {t.entry:.2f}, Stop {t.stop:.2f}, Ausstieg {t.exit:.2f})" for t in worst))
         hold = np.array([(t.exit_date - t.entry_date).days for t in plan])
         print(f"Haltedauer Plan-Ausstieg: Median {np.median(hold):.0f} Tage, 90 % unter {np.percentile(hold, 90):.0f} Tagen")
         per_year = pd.Series([t.entry_date.year for t in plan]).value_counts().sort_index()

@@ -81,3 +81,13 @@ def test_trend_mask_uses_only_completed_weeks():
     thu = fri - pd.Timedelta(days=1)
     weekly = m.resample("W-FRI").last()
     assert m.loc[thu] == weekly.shift(1).loc[fri]
+
+
+def test_gap_entry_near_stop_is_measured_against_planned_risk(one_signal):
+    df = flat()
+    k = db.MIN_HISTORY + 1
+    df.iloc[k, df.columns.get_loc("Open")] = 95.01           # opens a cent above the stop
+    df.iloc[k + 2, df.columns.get_loc("Open")] = 90          # then gaps far below it
+    df.iloc[k + 2, df.columns.get_loc("Low")] = 89.5
+    (t,) = run(df)
+    assert t.r == pytest.approx((90 - 95.01) / 5)            # about -1 R, not -500 R
