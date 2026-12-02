@@ -1,60 +1,47 @@
-# Swing-Trading Scan – 2026-12-01T10:33:51.557806+00:00
+# Swing-Trading Scan – 2026-12-02T17:20:31.528077+00:00
 
-Analysiert: 6 Ticker · Treffer: 3 (Schwelle: ±1.5% um POC/VAL)
+Analysiert: 6 Ticker · Treffer: 2 (Schwelle: ±1.5% um POC/VAL)
 
 ## Treffer
 
-### Nasdaq 100 (QQQ) – moderat
-- Kurs: 658.15 USD · Level: VAL @ 658.44 (Abstand -0.04%)
-- Volumenprofil (ab 2026-09-17): POC 739.3655 · VAL 658.44 · VAH 757.639
-- Langfristiges Volumenprofil (Kontext): POC 621.2323 · VAL 576.326 · VAH 714.4993
-- Wochentrend: abwärts (⚠️ spricht dagegen mit einem Long-Einstieg)
-- ⚠️ Bevorstehende Termine: US-Arbeitsmarktbericht am 2026-12-04 (Gap-Risiko beachten)
-- Bestätigungen (1/3): RSI 46.1 · Volumen-Spike nein · Intraday-Momentum dreht hoch
-- Regel-Check: Umkehr (Tagesschluss über Level) ❌ · Netto-CRV ≥ 3.0:1 ❌
-- Plan (Long): Einstieg 658.15 · Stop 637.9437 (3.07% Abstand, Level minus ATR) · Ziel 714.4993 (langfristiges VAH)
-- Hebel 10× (max. 21× nach KO-Puffer, KO-Abstand mind. 4.61%) · Einsatz 25.64€ · Kosten 2.13€ · Verlust am Stop 10.00€
-- CRV brutto 2.79:1 · netto 1.98:1 (❌ unter Mindest 3.0:1)
-- Mindest-Ziel für 3.0:1 netto: 740.6209 (+12.53%)
-- Indexwerte für Rechner/Zertifikat: Einstieg 27065.43 · Stop 26234.47 · Ziel 29382.71 · Mindest-Ziel 30456.92
-
-### DAX (EXS1.DE) – moderat
-- Kurs: 210.65 EUR · Level: POC @ 209.4667 (Abstand +0.56%)
-- Volumenprofil (ab 2026-09-17): POC 209.4667 · VAL 205.35 · VAH 212.95
-- Langfristiges Volumenprofil (Kontext): POC 206.5225 · VAL 197.52 · VAH 211.37 — ✅ Konfluenz mit langfristiges POC
-- Wochentrend: aufwärts (✅ im Einklang mit einem Long-Einstieg)
-- Bestätigungen (1/3): RSI 49.1 · Volumen-Spike nein · Intraday-Momentum dreht hoch
-- Regel-Check: Umkehr (Tagesschluss über Level) ✅ · Netto-CRV ≥ 3.0:1 ❌
-- Plan (Long): Einstieg 210.65 · Stop 206.3353 (2.05% Abstand, Level minus ATR) · Ziel 211.37 (langfristiges VAH)
-- Hebel 10× (max. 32× nach KO-Puffer, KO-Abstand mind. 3.07%) · Einsatz 38.13€ · Kosten 2.19€ · Verlust am Stop 10.00€
-- CRV brutto 0.17:1 · netto -0.09:1 (❌ unter Mindest 3.0:1)
-- Mindest-Ziel für 3.0:1 netto: 228.4355 (+8.44%)
-- Indexwerte für Rechner/Zertifikat: Einstieg 25559.59 · Stop 25036.06 · Ziel 25646.95 · Mindest-Ziel 27717.62
-
 ### S&P 500 (SPY) – moderat
-- Kurs: 732.92 USD · Level: VAL @ 737.3473 (Abstand -0.60%)
+- Kurs: 738.86 USD · Level: VAL @ 737.3473 (Abstand +0.21%)
 - Volumenprofil (ab 2026-09-17): POC 767.3895 · VAL 737.3473 · VAH 778.4577
 - Langfristiges Volumenprofil (Kontext): POC 682.599 · VAL 644.514 · VAH 746.074
 - Wochentrend: abwärts (⚠️ spricht dagegen mit einem Long-Einstieg)
 - ⚠️ Bevorstehende Termine: US-Arbeitsmarktbericht am 2026-12-04 (Gap-Risiko beachten)
-- Bestätigungen (1/3): RSI 47.0 · Volumen-Spike nein · Intraday-Momentum dreht hoch
-- Regel-Check: Umkehr (Tagesschluss über Level) ❌ · Netto-CRV ≥ 3.0:1 ❌
-- Plan (Long): Einstieg 732.92 · Stop 722.5619 (1.41% Abstand, Level minus ATR) · Ziel 746.074 (langfristiges VAH)
-- Hebel 10× (max. 47× nach KO-Puffer, KO-Abstand mind. 2.12%) · Einsatz 54.67€ · Kosten 2.27€ · Verlust am Stop 10.00€
-- CRV brutto 1.27:1 · netto 0.75:1 (❌ unter Mindest 3.0:1)
-- Mindest-Ziel für 3.0:1 netto: 776.1846 (+5.90%)
-- Indexwerte für Rechner/Zertifikat: Einstieg 7344.73 · Stop 7240.93 · Ziel 7476.55 · Mindest-Ziel 7778.29
+- Bestätigungen (1/3): RSI 49.5 · Volumen-Spike nein · Intraday-Momentum dreht hoch
+- Regel-Check: Umkehr (Tagesschluss über Level) ✅ · Netto-CRV ≥ 3.0:1 ❌
+- Plan (Long): Einstieg 738.86 · Stop 723.7859 (2.04% Abstand, Level minus ATR) · Ziel 746.074 (langfristiges VAH)
+- Hebel 10× (max. 32× nach KO-Puffer, KO-Abstand mind. 3.06%) · Einsatz 38.27€ · Kosten 2.19€ · Verlust am Stop 10.00€
+- CRV brutto 0.48:1 · netto 0.15:1 (❌ unter Mindest 3.0:1)
+- Mindest-Ziel für 3.0:1 netto: 801.0033 (+8.41%)
+- Indexwerte für Rechner/Zertifikat: Einstieg 7403.48 · Stop 7252.44 · Ziel 7475.77 · Mindest-Ziel 8026.17
+
+### Nasdaq 100 (QQQ) – moderat
+- Kurs: 666.06 USD · Level: VAL @ 658.44 (Abstand +1.16%)
+- Volumenprofil (ab 2026-09-17): POC 739.3655 · VAL 658.44 · VAH 757.639
+- Langfristiges Volumenprofil (Kontext): POC 621.2323 · VAL 576.326 · VAH 714.4993
+- Wochentrend: abwärts (⚠️ spricht dagegen mit einem Long-Einstieg)
+- ⚠️ Bevorstehende Termine: US-Arbeitsmarktbericht am 2026-12-04 (Gap-Risiko beachten)
+- Bestätigungen (1/3): RSI 48.5 · Volumen-Spike nein · Intraday-Momentum dreht hoch
+- Regel-Check: Umkehr (Tagesschluss über Level) ✅ · Netto-CRV ≥ 3.0:1 ❌
+- Plan (Long): Einstieg 666.06 · Stop 639.3412 (4.01% Abstand, Level minus ATR) · Ziel 714.4993 (langfristiges VAH)
+- Hebel 10× (max. 16× nach KO-Puffer, KO-Abstand mind. 6.02%) · Einsatz 19.70€ · Kosten 2.10€ · Verlust am Stop 10.00€
+- CRV brutto 1.81:1 · netto 1.22:1 (❌ unter Mindest 3.0:1)
+- Mindest-Ziel für 3.0:1 netto: 774.6002 (+16.30%)
+- Indexwerte für Rechner/Zertifikat: Einstieg 27369.94 · Stop 26272.0 · Ziel 29360.42 · Mindest-Ziel 31830.1
 
 ## Alle beobachteten Instrumente
 
 | Instrument | Kurs | Nächstes Level | Abstand % | RSI | Wochentrend | Treffer |
 |---|---|---|---|---|---|---|
-| S&P 500 (SPY) | 732.92 USD | VAL @ 737.3473 | -0.60% | 47.0 | abwärts | ✅ |
-| Nasdaq 100 (QQQ) | 658.15 USD | VAL @ 658.44 | -0.04% | 46.1 | abwärts | ✅ |
-| DAX (EXS1.DE) | 210.65 EUR | POC @ 209.4667 | +0.56% | 49.1 | aufwärts | ✅ |
-| Nikkei 225 (1321.T) | 628.3 JPY | POC @ 19.3764 | +3142.60% | 50.7 | abwärts | – |
-| Gold (GC=F) | 3679.3999 USD | VAL @ 3831.0399 | -3.96% | 39.8 | abwärts | – |
-| WTI-Rohöl (CL=F) | 83.78 USD | VAL @ 82.211 | +1.91% | 41.6 | abwärts | – |
+| S&P 500 (SPY) | 738.86 USD | VAL @ 737.3473 | +0.21% | 49.5 | abwärts | ✅ |
+| Nasdaq 100 (QQQ) | 666.06 USD | VAL @ 658.44 | +1.16% | 48.5 | abwärts | ✅ |
+| DAX (EXS1.DE) | 212.75 EUR | POC @ 209.4667 | +1.57% | 52.4 | aufwärts | – |
+| Nikkei 225 (1321.T) | 628.3 JPY | POC @ 19.3764 | +3142.60% | 50.8 | abwärts | – |
+| Gold (GC=F) | 3668.0 USD | VAL @ 3831.0399 | -4.26% | 40.1 | abwärts | – |
+| WTI-Rohöl (CL=F) | 86.47 USD | POC @ 90.0635 | -3.99% | 47.2 | abwärts | – |
 
 ## Bevorstehende Termine
 
