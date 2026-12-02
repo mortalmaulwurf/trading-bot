@@ -283,6 +283,8 @@ def run() -> int:
         if bench not in symbols:
             symbols.append(bench)
     data, issues = md.load_universe(symbols)
+    data = {s: md.drop_unfinished_bar(s, df) for s, df in data.items()}  # only finished daily candles
+    today = max(df.index[-1] for df in data.values()).date()
     result = dip_scan(data, names, today)
     message = format_message(result, issues, today)
     print(message)

@@ -196,6 +196,24 @@ def load_history(
     return merged, issues
 
 
+# Session close plus a buffer for the final auction and data delay, in the exchange's own time zone.
+SESSION_CLOSE = {".DE": ("Europe/Berlin", dt.time(17, 45))}
+DEFAULT_SESSION_CLOSE = ("America/New_York", dt.time(16, 15))
+
+
+def drop_unfinished_bar(symbol: str, daily: pd.DataFrame, now: Optional[dt.datetime] = None) -> pd.DataFrame:
+    """Remove today's bar while the exchange is still trading, so every run uses the last close."""
+    from zoneinfo import ZoneInfo
+
+    if daily.empty:
+        return daily
+    tz_name, close = next((v for k, v in SESSION_CLOSE.items() if symbol.endswith(k)), DEFAULT_SESSION_CLOSE)
+    local = (now or dt.datetime.now(dt.timezone.utc)).astimezone(ZoneInfo(tz_name))
+    if daily.index[-1].date() == local.date() and local.time() < close:
+        return daily.iloc[:-1]
+    return daily
+
+
 def to_weekly(daily: pd.DataFrame) -> pd.DataFrame:
     """Weekly bars ending on Friday (label = week end). The running week is included."""
     if daily.empty:

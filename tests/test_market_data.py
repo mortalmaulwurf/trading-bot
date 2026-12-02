@@ -98,3 +98,21 @@ def test_to_weekly_aggregates_ohlcv():
 def test_stooq_symbol_mapping():
     assert md.stooq_symbol("PG") == "pg.us"
     assert md.stooq_symbol("SIE.DE") == "sie.de"
+
+
+def test_drop_unfinished_bar_respects_exchange_close():
+    import datetime as _dt
+    import pandas as _pd
+    from src import market_data as _md
+
+    idx = _pd.to_datetime(["2026-12-01", "2026-12-02"])
+    df = _pd.DataFrame({"Close": [1.0, 2.0]}, index=idx)
+    utc = _dt.timezone.utc
+    midday = _dt.datetime(2026, 12, 2, 14, 0, tzinfo=utc)      # 15:00 Berlin, 09:00 New York
+    evening = _dt.datetime(2026, 12, 2, 21, 30, tzinfo=utc)    # 22:30 Berlin, 16:30 New York
+    assert len(_md.drop_unfinished_bar("SAP.DE", df, midday)) == 1
+    assert len(_md.drop_unfinished_bar("AAPL", df, midday)) == 1
+    assert len(_md.drop_unfinished_bar("SAP.DE", df, evening)) == 2
+    assert len(_md.drop_unfinished_bar("AAPL", df, evening)) == 2
+    next_morning = _dt.datetime(2026, 12, 3, 7, 0, tzinfo=utc)  # older bar is never touched
+    assert len(_md.drop_unfinished_bar("AAPL", df, next_morning)) == 2
