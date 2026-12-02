@@ -51,7 +51,7 @@ def test_crv_below_minimum_is_rejected(monkeypatch):
     daily = bars(uptrend_then_dip(0.08))
     close = float(daily["Close"].iloc[-1])
     zs = d.compute_zones(daily)
-    fake = d.Zones(close, zs.move_start, [d.Level("Jahr POC", close * 0.995), d.Level("Jahr VAH", close * 1.01)])
+    fake = d.Zones(close, zs.move_start, [d.Level("Jahr POC", close * 0.995), d.Level("Jahr VAH", close + 1.1 * d.atr(daily))])
     monkeypatch.setattr(d, "compute_zones", lambda _df: fake)
     cand, stage = d.evaluate_symbol("X", "X", daily)
     assert stage == "crv" and cand is not None and cand.crv < d.MIN_CRV
@@ -111,3 +111,17 @@ def test_message_lists_near_misses_separately():
     near = d.DipCandidate("2026-11-27", "BBB", "Bbb", 100, 110, 9.1, "Jahr POC", 100.5, 0.5, 95, "Jahr VAH", 104, 0.8)
     msg = d.format_message(d.DipResult([], {"Universum": 3}, (near,)), [], TODAY)
     assert "Knapp verfehlt" in msg and "Bbb" in msg and "0 Kandidat" in msg
+
+
+def test_cluster_levels_close_above_are_skipped_as_target(monkeypatch):
+    daily = bars(uptrend_then_dip(0.08))
+    close = float(daily["Close"].iloc[-1])
+    one_atr = d.atr(daily)
+    fake = d.Zones(close, daily.index[0], [
+        d.Level("30-W-Linie", close * 1.003),                  # entry zone
+        d.Level("Jahr POC", close * 1.003 + 0.3 * one_atr),    # same cluster, no target
+        d.Level("Jahr VAH", close * 1.003 + 8 * one_atr),      # real target
+    ])
+    monkeypatch.setattr(d, "compute_zones", lambda _df: fake)
+    cand, stage = d.evaluate_symbol("X", "X", daily)
+    assert cand is not None and cand.target_name == "Jahr VAH"

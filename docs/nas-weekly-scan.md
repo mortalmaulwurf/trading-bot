@@ -21,7 +21,7 @@ Gleiches Image, anderer Befehl (Aufgabenplaner Mo–Fr 22:30 Uhr, nach US-Börse
 
 Regeln (fest, nicht nachjustieren): Phase 2 + RS > 0, mindestens 5 % unter dem 20-Tage-Hoch,
 höchstens 1,5 % von einer Zone entfernt, CRV >= 2:1 bis zur ersten Zone darüber.
-Stop = min(Tief der letzten 5 Tage, Zone) minus 0,5 ATR.
+Stop = min(Tief der letzten 5 Tage, Zone) minus 0,5 ATR. Ziel = erste Zone, die mehr als 1 ATR über Kurs und Stützzone liegt.
 Jeder Kandidat wird in `data/dip_journal.csv` eingetragen. Spalten `decision` und `reason`
 trägst du von Hand ein (genommen / verworfen + Grund). Bereits eingetragene Zeilen bleiben erhalten.
 

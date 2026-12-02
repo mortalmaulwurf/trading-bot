@@ -39,6 +39,7 @@ ZONE_TOL_PCT = 1.5      # maximaler Abstand zur nächsten Zone in %
 MIN_CRV = 2.0
 STOP_LOOKBACK = 5       # Stop unter dem Tief der letzten 5 Tage ...
 ATR_PERIOD = 14
+TARGET_MIN_ATR = 1.0    # Zonen näher als 1 ATR über Kurs/Stützzone zählen nicht als Ziel
 STOP_ATR_BUFFER = 0.5   # ... und unter der Zone, jeweils minus 0,5 ATR
 
 JOURNAL_PATH = Path(__file__).resolve().parent.parent / "data" / "dip_journal.csv"
@@ -100,15 +101,17 @@ def evaluate_symbol(symbol: str, name: str, daily: pd.DataFrame) -> tuple[Option
     if zone is None or abs(zone.price / close - 1) * 100 > ZONE_TOL_PCT:
         return None, "zone"
 
-    # first level above both the close and the support zone (a zone just above the close is the entry zone itself)
-    ref = max(close, zone.price)
+    # Target = first level more than TARGET_MIN_ATR above both close and support zone; levels closer than
+    # that belong to the same cluster as the entry zone and are not a real target.
+    day_atr = atr(daily)
+    ref = max(close, zone.price) + TARGET_MIN_ATR * day_atr
     above = sorted((l for l in zones.levels if l.price > ref), key=lambda l: l.price)
     if above:
         target_name, target = above[0].name, above[0].price
     else:
         target_name, target = "20-Tage-Hoch", high20
     low = float(daily["Low"].iloc[-STOP_LOOKBACK:].min())
-    stop = min(low, zone.price) - STOP_ATR_BUFFER * atr(daily)
+    stop = min(low, zone.price) - STOP_ATR_BUFFER * day_atr
     risk = close - stop
     crv = (target - close) / risk if risk > 0 else 0.0
     cand = DipCandidate(
