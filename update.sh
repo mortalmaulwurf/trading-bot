@@ -6,6 +6,7 @@
 #   ./update.sh backtest -> F3 baseline backtest
 #   ./update.sh dip-backtest -> backtest of the dip-list rule against F3 (takes a while)
 #   ./update.sh web      -> (re)start the web dashboard on port 8787
+#   ./update.sh retest   -> F3: entry at the open vs. waiting for the retest (backtest, takes a while)
 #   ./update.sh check SAP.DE [RWE.DE ...] -> check single stocks against F3 and the dip rule
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -33,8 +34,9 @@ case "${1:-dip}" in
   dip)      cmd=(python -m src.dip_scan) ;;
   backtest) cmd=(python -m src.backtest) ;;
   dip-backtest) cmd=(python -m src.dip_backtest) ;;
+  retest)   cmd=(python -m src.retest_backtest) ;;
   check)    shift; cmd=(python -m src.check "$@") ;;
-  *) echo "Unbekannt: $1 (weekly | dip | backtest | dip-backtest | web | check SYMBOL)"; exit 1 ;;
+  *) echo "Unbekannt: $1 (weekly | dip | backtest | dip-backtest | retest | web | check SYMBOL)"; exit 1 ;;
 esac
 
 echo "== Lauf: ${cmd[*]} =="
