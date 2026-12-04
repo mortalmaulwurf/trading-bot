@@ -242,8 +242,9 @@ function renderSelected() {
   document.querySelectorAll(".legend .lg-f3, .legend .lg-dip").forEach((el) => {
     el.hidden = !((f3 && el.classList.contains("lg-f3")) || (trade && el.classList.contains("lg-dip")));
   });
-  $("why").hidden = trade || f3;
-  if (!trade && !f3) $("why").textContent = whyNoSetup(it);
+  $("why").hidden = it.checked || trade || f3;
+  if (!trade && !f3 && !it.checked) $("why").textContent = whyNoSetup(it);
+  renderCheck(it.checked);
   // ladder: always on the phone, on the desktop for watch items (signal items have their tags)
   $("ladder-box").hidden = !(mobile || (!trade && !f3));
   renderLadder(it);
@@ -260,6 +261,43 @@ function renderSelected() {
   if (!$("turbo").hidden && typeof turbo === "function") { tFields(it); turbo(it); }
   document.querySelectorAll("[data-pick]").forEach((el) => el.classList.toggle("sel", el.dataset.pick === `${it.kind}:${it.symbol}`));
 }
+
+// ---------- single stock check ----------
+function renderCheck(r) {
+  const box = $("check");
+  box.hidden = !r;
+  if (!r) { box.replaceChildren(); return; }
+  const mark = (ok) => (ok == null ? "–" : ok ? "✅" : "❌");
+  const block = (title, part) => [
+    h("div", { class: "cap", style: "margin-top:14px", text: title }),
+    h("div", { class: "vd", text: part.text }),
+    ...part.checks.map((c) => h("div", { class: "ck" }, h("span", { text: mark(c.ok) }), h("span", { text: c.label }), h("span", { class: "mu", text: c.value })))];
+  box.replaceChildren(
+    ...(r.in_universe ? [] : [h("div", { class: "tchk info", text: "Nicht im Universum: Die Backtest-Zahlen (Ø R, Profit-Faktor) gelten für das getestete Universum, für diesen Wert sind sie nicht belegt." })]),
+    ...r.issues.map((i) => h("div", { class: "tchk info", text: i })),
+    ...block("F3-Ausbruch · Backtest bestanden", r.f3),
+    ...block("Dip · nur Beobachtung, Backtest durchgefallen", r.dip));
+}
+
+async function runCheck(raw) {
+  const sym = raw.trim();
+  if (!sym) return;
+  const btn = $("q-go");
+  btn.disabled = true; btn.textContent = "Lade …";
+  try {
+    const r = await api(`/api/check?symbol=${encodeURIComponent(sym)}`);
+    const base = { symbol: r.symbol, name: r.name, currency: r.currency, earnings: r.earnings, earnings_warning: r.earnings_warning,
+      levels: r.levels, bars: r.bars, profile: r.profile, sma30w: r.sma30w, checked: r };
+    let it;
+    if (r.f3.signal) it = { ...r.f3.signal, ...base, kind: "f3" };
+    else if (r.dip.candidate) it = { ...r.dip.candidate, ...base, kind: "trade" };
+    else it = { ...base, kind: "watch", close: r.close, dip_pct: r.dip_pct, rs: r.rs, stage: r.stage, sma30: r.sma30 };
+    select(it);
+    show("today");
+  } catch (e) { toast(`Fehler: ${e.message}`); }
+  finally { btn.disabled = false; btn.textContent = "Prüfen"; }
+}
+$("q").addEventListener("submit", (e) => { e.preventDefault(); runCheck($("q-in").value); });
 
 function riskRows(c) {
   const r = state.snap.rules;

@@ -15,6 +15,7 @@ from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
 from . import dip_scan as dip
+from .check import SYMBOL_RE, CheckError, check_symbol
 from .dashboard_data import SNAPSHOT_PATH
 
 STATIC = Path(__file__).resolve().parent / "static"
@@ -59,6 +60,17 @@ def snapshot() -> Any:
     if not path.exists():
         raise HTTPException(404, "Noch kein Lauf: erst die Dip-Liste starten (./update.sh).")
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+@app.get("/api/check")
+def check(symbol: str = "") -> Any:
+    """Einzelabfrage für eine beliebige Aktie: holt live Kurse (Yahoo) und wendet F3 und Dip an."""
+    if not SYMBOL_RE.match(symbol.strip()):
+        raise HTTPException(422, "Ungültiges Kürzel. Erlaubt: Buchstaben, Zahlen, Punkt, Bindestrich, z. B. SAP.DE oder TSLA.")
+    try:
+        return check_symbol(symbol, with_chart=True)
+    except CheckError as exc:
+        raise HTTPException(404, str(exc)) from exc
 
 
 @app.get("/api/journal")

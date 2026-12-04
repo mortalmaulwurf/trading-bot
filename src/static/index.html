@@ -100,6 +100,12 @@ svg .hit{cursor:help}
 .ttab th,.ttab td{padding:6px 4px;border-top:1px solid var(--ln);text-align:right}
 .ttab th:first-child,.ttab td:first-child{text-align:left}
 .ttab tr.hl td{background:rgba(61,220,151,.08)}
+.srch{display:flex;gap:8px;flex:1 1 260px;max-width:420px}
+.srch input{flex:1;min-width:0;height:40px;background:var(--bg);border:1px solid var(--ln);border-radius:10px;padding:0 12px;text-transform:uppercase}
+.srch button{height:40px;padding:0 16px;border-radius:10px;border:1px solid var(--ln);background:var(--bg);cursor:pointer}
+#check .ck{display:grid;grid-template-columns:22px 1fr auto;gap:2px 8px;padding:7px 0;border-top:1px solid var(--ln);font-size:13px}
+#check .ck:first-of-type{border-top:0}
+#check .vd{margin:10px 0 4px;font-size:14px}
 .tchk{font-size:13px;padding:7px 10px;border-radius:8px;margin-top:6px}
 .tchk.ok{background:rgba(61,220,151,.10);color:var(--ac)}.tchk.no{background:rgba(255,107,94,.12);color:var(--rd)}.tchk.info{background:rgba(245,184,75,.12);color:#F5B84B}
 [hidden]{display:none!important}
@@ -127,6 +133,7 @@ svg .hit{cursor:help}
   <button role="tab" aria-selected="true" data-view="today">Heute</button>
   <button role="tab" aria-selected="false" data-view="journal">Journal</button>
  </nav>
+ <form class="srch" id="q" role="search"><input id="q-in" type="search" placeholder="Aktie prüfen: SAP.DE, TSLA" maxlength="20" autocomplete="off" autocapitalize="characters" aria-label="Kürzel eingeben"><button type="submit" id="q-go">Prüfen</button></form>
  <div class="status"><span id="run"><span class="dot"></span>–</span><span class="long">Keine Anlageberatung</span></div>
 </header>
 
@@ -140,6 +147,7 @@ svg .hit{cursor:help}
    <div class="legend"><span><i style="background:var(--tx)"></i>Kurs</span><span><i style="background:var(--bl)"></i>30-W-Linie</span><span class="lg-f3 lg-dip"><i style="background:var(--rd)"></i>Stop</span><span class="lg-f3"><i style="background:var(--ac)"></i>Ausbruch (20T-Hoch)</span><span class="lg-f3"><i style="background:#F5B84B"></i>Ausstieg (20T-Tief)</span><span class="lg-dip"><i style="background:var(--ac)"></i>Ziel</span><span class="lg-dip"><i style="background:rgba(61,220,151,.5);height:8px"></i>Boden</span><span class="desk"><i style="background:#2B333B"></i>weitere Volumenzonen (Maus drüber zeigt Namen)</span></div>
    <div class="levels num" id="levels"></div>
    <p class="mu" id="why" hidden style="margin:12px 0 0"></p>
+   <div id="check" class="num" hidden></div>
    <div id="ladder-box" hidden style="max-width:560px"><div class="cap" style="margin-top:16px">Marken von oben nach unten</div><div id="ladder" class="num"></div></div>
   </section>
   <section class="card" style="padding:0">
