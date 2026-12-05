@@ -43,6 +43,9 @@ const state = { snap: null, journal: [], sel: null, range: 126 };
 const COL = { stop: "#FF6B5E", target: "#3DDC97", zone: "#3DDC97", sma: "#5B8DEF", other: "#8A949E", price: "#E6EAEE",
   breakout: "#3DDC97", exit: "#F5B84B", entry: "#C9D0D6" };
 const F3_STATUS = { neu: "Kauf zur Eröffnung", offen: "Modell offen", ausstieg: "Verkauf zur Eröffnung" };
+// a new breakout that is not tradable with whole shares at 15 EUR risk is to be skipped
+const f3Skip = (it) => it.kind === "f3" && it.status === "neu" && !it.shares;
+const f3Label = (it) => (f3Skip(it) ? "Überspringen: kein ganzes Stück" : F3_STATUS[it.status]);
 const SAME = (a, b) => Math.abs(a - b) < 0.006 * Math.max(1, b / 100);
 
 function tradeItem(c) { return { ...c, kind: "trade" }; }
@@ -218,7 +221,7 @@ function renderSelected() {
   $("c-title").textContent = (trade ? "Beobachtung · " : "") + `${it.name} · ${it.symbol}`;
   $("c-sub").textContent = trade
     ? `${de(it.close)} ${it.currency} · ${sgn(-it.dip_pct)} vom 20T-Hoch · CRV ${de(it.crv, 1)} · Dip-Regel, nicht handeln`
-    : f3 ? `${de(it.close)} ${it.currency} · ${F3_STATUS[it.status]}` + (it.r_now != null ? ` · ${it.r_now >= 0 ? "+" : ""}${de(it.r_now, 1)} R` : "")
+    : f3 ? `${de(it.close)} ${it.currency} · ${f3Label(it)}` + (it.r_now != null ? ` · ${it.r_now >= 0 ? "+" : ""}${de(it.r_now, 1)} R` : "")
     : `${de(it.close)} ${it.currency} · Phase ${it.stage} · RS ${it.rs == null ? "–" : sgn(it.rs * 100)} · ${sgn(pct(it.close, it.sma30))} zur 30-W-Linie`;
   $("earn").hidden = !it.earnings_warning && !it.earnings;
   $("earn").className = "earn" + (it.earnings_warning ? " warn" : "");
@@ -242,8 +245,9 @@ function renderSelected() {
   document.querySelectorAll(".legend .lg-f3, .legend .lg-dip").forEach((el) => {
     el.hidden = !((f3 && el.classList.contains("lg-f3")) || (trade && el.classList.contains("lg-dip")));
   });
-  $("why").hidden = it.checked || trade || f3;
-  if (!trade && !f3 && !it.checked) $("why").textContent = whyNoSetup(it);
+  $("why").hidden = it.checked ? !f3Skip(it) : trade || (f3 && !f3Skip(it));
+  if (f3Skip(it)) $("why").textContent = "Schon 1 Aktie riskiert am Stop mehr als 15 €. Diese Signale überspringen: Im Backtest brachten sie im Schnitt etwa 0 R (Zertifikate kosten mehr, als sie bringen).";
+  else if (!trade && !f3 && !it.checked) $("why").textContent = whyNoSetup(it);
   renderCheck(it.checked);
   // ladder: always on the phone, on the desktop for watch items (signal items have their tags)
   $("ladder-box").hidden = !(mobile || (!trade && !f3));
@@ -257,7 +261,7 @@ function renderSelected() {
     document.querySelectorAll("#decide [data-d]").forEach((b) => b.classList.toggle("on", b.dataset.d === row.decision));
   }
   $("risk").replaceChildren(...riskRows(f3 || trade ? it : null));
-  $("turbo").hidden = !f3 && !(trade && it.status === "kandidat");
+  $("turbo").hidden = f3Skip(it) || (!f3 && !(trade && it.status === "kandidat"));
   if (!$("turbo").hidden && typeof turbo === "function") { tFields(it); turbo(it); }
   document.querySelectorAll("[data-pick]").forEach((el) => el.classList.toggle("sel", el.dataset.pick === `${it.kind}:${it.symbol}`));
 }
@@ -304,8 +308,8 @@ function riskRows(c) {
   const rows = [["Konto", `${de(r.account_eur, 0)} €`], ["Risiko je Trade", `${de(r.risk_per_trade_eur, 0)} €`],
     ["Max. Positionen", `${r.max_positions}`], ["Verlustgrenze", `${de(r.loss_limit_eur, 0)} €`]];
   if (c) {
-    const cur = c.currency === "EUR" ? "€" : "$";
-    rows.push([`Stück ${c.symbol}`, c.shares ? `${c.shares}` : "0 (Stop zu weit)"]);
+    const cur = c.kind === "f3" || c.currency === "EUR" ? "€" : "$";  // F3 sizing is in EUR (USD via EURUSD)
+    rows.push([`Stück ${c.symbol}`, c.shares ? `${c.shares}` : "0 (überspringen)"]);
     rows.push(["Risiko real", `${de(c.real_risk)} ${cur}`]);
     if (c.position_value != null) rows.push(["Positionswert", `${de(c.position_value, 0)} ${cur}`]);
   }
@@ -344,7 +348,7 @@ function renderToday() {
         c.earnings_warning ? h("span", { class: "chip", title: c.earnings_warning, text: "Zahlen" }) : null),
       h("td", { class: "r", text: de(c.close) }), h("td", { class: "r rd", text: de(c.stop) }),
       h("td", { class: "r desk", text: de(c.exit_level) }), h("td", { class: "r desk", text: c.shares ? String(c.shares) : "–" }),
-      h("td", {}, h("span", { class: `st ${stCls[c.status]}`, text: F3_STATUS[c.status] + (c.r_now != null ? ` ${c.r_now >= 0 ? "+" : ""}${de(c.r_now, 1)} R` : "") }))))
+      h("td", {}, h("span", { class: `st ${f3Skip(c) ? "" : stCls[c.status]}`, text: f3Label(c) + (c.r_now != null ? ` ${c.r_now >= 0 ? "+" : ""}${de(c.r_now, 1)} R` : "") }))))
     : [h("tr", {}, h("td", { colspan: 6, class: "empty", text: "Kein Signal und keine Modellposition." }))]));
 
   const items = tradeItems();

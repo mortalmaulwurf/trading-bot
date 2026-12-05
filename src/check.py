@@ -178,7 +178,8 @@ def format_text(res: dict[str, Any]) -> str:
         lines.append(f"  {_mark(c['ok'])} {c['label']}: {c['value']}")
     s = f3["signal"]
     if s:
-        size = f"{s['shares']} Stück, Risiko {_n(s['real_risk'])} {cur}" if s["shares"] else "Stop zu weit: mit 15 € Risiko nicht mal 1 Stück"
+        size = (f"{s['shares']} Stück, Risiko {_n(s['real_risk'])} €" if s["shares"]
+                else f"nicht handelbar, überspringen: mit 15 € Risiko nicht mal 1 Stück. {f3_scan.SKIP_NOTE}")
         lines.append(f"  Stop {_n(s['stop'])} ({_n((s['stop'] / s['close'] - 1) * 100, 1)} %) · {size}")
         lines.append(f"  Ausstieg bei Schluss unter {_n(s['exit_level'])}")
         if s["entry"]:

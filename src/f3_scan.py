@@ -17,6 +17,7 @@ from typing import Optional
 import pandas as pd
 
 from . import backtest as bt
+from .capital_check import fx_for
 
 BREAKOUT_DAYS = 20
 EXIT_DAYS = 20
@@ -39,18 +40,23 @@ class F3Signal:
     entry: Optional[float]  # model entry price for open positions
     entry_date: Optional[str]
     r_now: Optional[float]  # open result in R (against entry - stop)
-    shares: int             # for 15 EUR risk (quote currency, no FX)
-    real_risk: float
-    position_value: float
+    shares: int             # whole shares for 15 EUR risk; 0 = not tradable (skip)
+    real_risk: float        # EUR
+    position_value: float   # EUR
     currency: str
 
 
-def _shares(price: float, stop: float) -> tuple[int, float, float]:
-    per = price - stop
+SKIP_NOTE = "Backtest dieser Signale ohne ganzes Stück: Ø R ≈ 0, Zertifikate kosten mehr, als sie bringen"
+
+
+def _shares(symbol: str, price: float, stop: float) -> tuple[int, float, float]:
+    """Whole shares for 15 EUR risk, real risk and position value in EUR (USD via the assumed EURUSD rate)."""
+    fx = fx_for(symbol)
+    per = (price - stop) / fx
     if per <= 0:
         return 0, 0.0, 0.0
     n = int(math.floor(RISK_EUR / per))
-    return n, round(n * per, 2), round(n * price, 2)
+    return n, round(n * per, 2), round(n * price / fx, 2)
 
 
 def evaluate(symbol: str, name: str, daily: pd.DataFrame) -> Optional[F3Signal]:
@@ -72,14 +78,14 @@ def evaluate(symbol: str, name: str, daily: pd.DataFrame) -> Optional[F3Signal]:
         if not bool(sig.entry.iloc[-1]):
             return None
         stop = float(sig.stop.iloc[-1])
-        n, risk, value = _shares(close, stop)
+        n, risk, value = _shares(symbol, close, stop)
         return F3Signal(symbol, name, date, "neu", round(close, 2), round(breakout, 2), round(exit_level, 2),
                         round(sma200, 2), round(stop, 2), None, None, None, n, risk, value, currency)
 
     entry, stop = float(pos["entry"]), float(pos["stop"])
     status = "ausstieg" if bool(sig.exit_close.iloc[-1]) else "offen"
     r_now = (close - entry) / (entry - stop) if entry > stop else 0.0
-    n, risk, value = _shares(entry, stop)
+    n, risk, value = _shares(symbol, entry, stop)
     return F3Signal(symbol, name, date, status, round(close, 2), round(breakout, 2), round(exit_level, 2),
                     round(sma200, 2), round(stop, 2), round(entry, 2), f"{pos['entry_date']:%Y-%m-%d}",
                     round(r_now, 2), n, risk, value, currency)
@@ -103,9 +109,12 @@ def format_section(signals: list[F3Signal], warn: dict[str, str]) -> list[str]:
     if not new:
         lines.append("Heute kein neuer Ausbruch.")
     for s in new:
-        cur = "€" if s.currency == "EUR" else "$"
-        size = (f"{s.shares} Stück · Risiko {_n(s.real_risk)} {cur} · Wert {_n(s.position_value, 0)} {cur}"
-                if s.shares else "Stop zu weit: mit 15 € Risiko nicht mal 1 Stück")
+        if not s.shares:
+            per = (s.close - s.stop) / fx_for(s.symbol)
+            lines += [f"⚪ *{s.name}* `{s.symbol}` – Ausbruch, aber nicht handelbar: überspringen",
+                      f"Schon 1 Aktie riskiert {_n(per)} € am Stop (mehr als 15 €). {SKIP_NOTE}.", ""]
+            continue
+        size = f"{s.shares} Stück · Risiko {_n(s.real_risk)} € · Wert {_n(s.position_value, 0)} €"
         lines += [
             f"🟢 *{s.name}* `{s.symbol}` – Kauf zur Eröffnung",
             f"Kurs {_n(s.close)} (über 20T-Hoch {_n(s.breakout)})",

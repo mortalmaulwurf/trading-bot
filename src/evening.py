@@ -28,7 +28,7 @@ def f3_journal_rows(signals: list[f3_scan.F3Signal]) -> list[dip.DipCandidate]:
             zone="20T-Ausbruch", zone_price=s.breakout, zone_dist_pct=round((s.breakout / s.close - 1) * 100, 1),
             stop=s.stop, target_name="Ausstieg 20T-Tief", target=s.exit_level, crv=0.0,
         )
-        for s in signals if s.status == "neu"
+        for s in signals if s.status == "neu" and s.shares  # skipped signals (no whole share) are not journaled
     ]
 
 
