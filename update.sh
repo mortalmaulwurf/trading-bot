@@ -7,7 +7,7 @@
 #   ./update.sh dip-backtest -> backtest of the dip-list rule against F3 (takes a while)
 #   ./update.sh web      -> (re)start the web dashboard on port 8787
 #   ./update.sh retest   -> F3: entry at the open vs. waiting for the retest (backtest, takes a while)
-#   ./update.sh portfolio -> F3 as a portfolio: max 3 positions, whole shares, selection rule vs random (takes ~1-2 min)
+#   ./update.sh portfolio [KONTO [RISIKO]] -> F3 as a portfolio: max 3 positions, whole shares, selection rule vs random (takes ~1-2 min)
 #   ./update.sh zert     -> how many F3 signals are tradable with whole shares at 15 EUR risk (capital check)
 #   ./update.sh check SAP.DE [RWE.DE ...] -> check single stocks against F3 and the dip rule
 set -euo pipefail
@@ -37,7 +37,7 @@ case "${1:-dip}" in
   backtest) cmd=(python -m src.backtest) ;;
   dip-backtest) cmd=(python -m src.dip_backtest) ;;
   retest)   cmd=(python -m src.retest_backtest) ;;
-  portfolio) cmd=(python -m src.portfolio_backtest) ;;
+  portfolio) shift; cmd=(python -m src.portfolio_backtest "$@") ;;
   zert)     cmd=(python -m src.capital_check) ;;
   check)    shift; cmd=(python -m src.check "$@") ;;
   *) echo "Unbekannt: $1 (weekly | dip | backtest | dip-backtest | retest | zert | portfolio | web | check SYMBOL)"; exit 1 ;;

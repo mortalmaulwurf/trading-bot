@@ -1,6 +1,8 @@
 """F3 als Portfolio: höchstens 3 Positionen, ganze Aktien, 15 EUR Risiko, Auswahl bei Signalüberhang.
 
-Aufruf: python -m src.portfolio_backtest   (oder ./update.sh portfolio)
+Aufruf: python -m src.portfolio_backtest [KONTO [RISIKO]]   (oder ./update.sh portfolio [KONTO [RISIKO]])
+Beispiel: ./update.sh portfolio 5000 50 prüft, ob F3 nur an der Kontogröße scheitert. Standard: 1500 und 1 % Risiko.
+Variante C: 1 EUR je Order, ab 500 EUR Ordervolumen frei (finanzen.net Zero laut Preisverzeichnis, ohne Gewähr).
 
 Das ist der Test, den die Einzel-Backtests offen gelassen haben: Was bleibt von F3, wenn nur 3 Positionen
 gleichzeitig laufen dürfen? Alle Werte des Universums werden tageweise gemeinsam simuliert.
@@ -35,6 +37,7 @@ from .capital_check import ACCOUNT_EUR, MAX_POSITIONS, RISK_EUR, fx_for
 
 COST_PCT = bt.COST_PER_SIDE
 FIXED_FEE = 1.0
+FEE_FREE_FROM = 500.0
 RANDOM_RUNS = 200
 MOMENTUM_DAYS = 126
 LOSS_LIMIT_EUR = 150.0
@@ -95,9 +98,15 @@ def prepare(data: dict[str, pd.DataFrame]) -> tuple[dict[str, SymData], dict[pd.
     return sd, entries
 
 
-def _close(p: Open, d: SymData, exit_date: pd.Timestamp, px: float, cost_pct: float, fixed: float) -> PTrade:
+def _fee(value: float, fixed: float, free_from: Optional[float]) -> float:
+    return 0.0 if free_from is not None and value >= free_from else fixed
+
+
+def _close(p: Open, d: SymData, exit_date: pd.Timestamp, px: float, cost_pct: float, fixed: float,
+           free_from: Optional[float] = None) -> PTrade:
     gross = p.shares * (px - p.entry) / p.fx
-    costs = cost_pct * p.shares * (p.entry + px) / p.fx + 2 * fixed
+    costs = (cost_pct * p.shares * (p.entry + px) / p.fx
+             + _fee(p.shares * p.entry / p.fx, fixed, free_from) + _fee(p.shares * px / p.fx, fixed, free_from))
     risk = p.shares * (p.entry - p.stop) / p.fx
     pnl = gross - costs
     return PTrade(p.symbol, p.entry_date, exit_date, p.shares, pnl, pnl / risk)
@@ -106,7 +115,7 @@ def _close(p: Open, d: SymData, exit_date: pd.Timestamp, px: float, cost_pct: fl
 def simulate(
     sd: dict[str, SymData], entries: dict[pd.Timestamp, list[tuple[str, int]]], rule: str = "momentum",
     max_pos: int = MAX_POSITIONS, cost_pct: float = COST_PCT, fixed: float = 0.0, seed: int = 0,
-    risk: float = RISK_EUR, account: float = ACCOUNT_EUR,
+    risk: float = RISK_EUR, account: float = ACCOUNT_EUR, free_from: Optional[float] = None,
 ) -> Result:
     rng = np.random.default_rng(seed)
     dates = sorted(set().union(*[d.idx for d in sd.values()])) if sd else []
@@ -129,7 +138,7 @@ def simulate(
                 px = d.o[i]
             else:
                 continue
-            trades.append(_close(p, d, day, px, cost_pct, fixed))
+            trades.append(_close(p, d, day, px, cost_pct, fixed, free_from))
             del open_[sym]
         free = max_pos - len(open_)
         cands: list[tuple[float, str, int, float, int]] = []
@@ -159,7 +168,7 @@ def simulate(
                 d = sd[sym]
                 p = Open(sym, day, float(d.o[i]), stop, shares, d.fx)
                 if d.l[i] <= stop:                                # stopped out on the entry day
-                    trades.append(_close(p, d, day, stop, cost_pct, fixed))
+                    trades.append(_close(p, d, day, stop, cost_pct, fixed, free_from))
                 else:
                     open_[sym] = p
         occupancy += len(open_)
@@ -235,20 +244,30 @@ def _line(name: str, s: Summary) -> str:
             f"PF {s.pf:.2f} · Treffer {s.win:.0%} · max. Rückgang {s.max_dd:.0f} € · {s.per_year:+.0f} €/Jahr")
 
 
-def main() -> int:
+def main(argv: Optional[list[str]] = None) -> int:
+    """python -m src.portfolio_backtest [KONTO [RISIKO]]  (Standard 1500 und 1 % des Kontos)"""
+    import sys
+
     from . import market_data as md
     from .weekly_scan import load_universe_config
+
+    args = sys.argv[1:] if argv is None else argv
+    account = float(args[0].replace(",", ".")) if args else ACCOUNT_EUR
+    risk = float(args[1].replace(",", ".")) if len(args) > 1 else account * RISK_EUR / ACCOUNT_EUR
+    loss_limit = account * LOSS_LIMIT_EUR / ACCOUNT_EUR
+    sizing = dict(risk=risk, account=account)
 
     data, issues = md.load_universe(list(load_universe_config()), years=12)
     if issues:
         print(md.format_issues(issues))
     sd, entries = prepare(data)
-    print(f"F3 als Portfolio: max. {MAX_POSITIONS} Positionen, {RISK_EUR:.0f} € Risiko, ganze Aktien, Konto {ACCOUNT_EUR:.0f} €\n")
+    print(f"F3 als Portfolio: max. {MAX_POSITIONS} Positionen, {risk:.0f} € Risiko, ganze Aktien, Konto {account:.0f} €\n")
     variants = (("A: 0,1 % je Seite", dict(cost_pct=COST_PCT, fixed=0.0)),
-                ("B: zusätzlich 1 € je Order", dict(cost_pct=COST_PCT, fixed=FIXED_FEE)))
+                ("B: zusätzlich 1 € je Order", dict(cost_pct=COST_PCT, fixed=FIXED_FEE)),
+                ("C: 1 € je Order, ab 500 € Volumen frei", dict(cost_pct=COST_PCT, fixed=FIXED_FEE, free_from=FEE_FREE_FROM)))
     main_runs = {}
     for label, kw in variants:
-        res = simulate(sd, entries, "momentum", **kw)
+        res = simulate(sd, entries, "momentum", **kw, **sizing)
         main_runs[label] = res
         is_t, oos_t = split(res.trades)
         print(f"Auswahl Momentum 126 Tage, Kosten {label}:")
@@ -259,19 +278,22 @@ def main() -> int:
         print()
     b_label = variants[1][0]
     main_b = main_runs[b_label].trades
-    rnd = random_runs(sd, entries, fixed=FIXED_FEE)
+    rnd = random_runs(sd, entries, fixed=FIXED_FEE, **sizing)
     ok_sel, sel_text = selection_verdict(main_b, rnd)
     print(f"Zufällige Auswahl ({RANDOM_RUNS} Läufe), Kosten B: {sel_text}")
     print(f"  Auswahlregel Momentum {'belegt besser als Zufall' if ok_sel else 'NICHT belegt besser als Zufall'}\n")
-    stress = simulate(sd, entries, "momentum", cost_pct=2 * COST_PCT, fixed=FIXED_FEE).trades
+    stress = simulate(sd, entries, "momentum", cost_pct=2 * COST_PCT, fixed=FIXED_FEE, **sizing).trades
     print("Bestehensregeln (Hauptregel, Kosten B, Stress mit doppelten Kosten):")
     checks = verdict(main_b, stress)
     for k, v in checks.items():
         print(f"  {'✓' if v else '✗'} {k}")
     s = summarize(main_b)
+    sc = summarize(main_runs[variants[2][0]].trades)
     print(f"\nF3 im Portfolio mit 3 Plätzen: {'BESTANDEN' if all(checks.values()) else 'DURCHGEFALLEN'} · "
-          f"{s.per_year:+.0f} € pro Jahr bei 1.500 € Konto ({s.per_year / ACCOUNT_EUR:+.1%}), max. Rückgang {s.max_dd:.0f} € "
-          f"(Verlustgrenze {LOSS_LIMIT_EUR:.0f} €)")
+          f"{s.per_year:+.0f} € pro Jahr bei {account:.0f} € Konto ({s.per_year / account:+.1%}), max. Rückgang {s.max_dd:.0f} € "
+          f"({s.max_dd / account:.0%} des Kontos, Verlustgrenze {loss_limit:.0f} €)")
+    print(f"Mit Gebührenfreiheit ab 500 € (Variante C): {sc.per_year:+.0f} € pro Jahr ({sc.per_year / account:+.1%}), "
+          f"max. Rückgang {sc.max_dd:.0f} €")
     print("Hinweis: Survivorship Bias im Universum, USD mit fixem Kurs 1,16, Konto wächst nicht mit.")
     return 0
 

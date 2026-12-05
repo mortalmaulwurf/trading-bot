@@ -93,3 +93,28 @@ def test_prepare_and_random_runs_on_synthetic_data():
     assert len(runs) == 3
     ok, text = pb.selection_verdict(pb.simulate(sd, entries, "momentum", fixed=1.0).trades, runs)
     assert isinstance(ok, bool) and "Perzentil" in text
+
+
+def test_fee_free_from_volume_and_account_scaling():
+    d = sym([2], exit_days=[4], opens=[100] * 4 + [110] * 8)          # 3 shares = 300 EUR per order
+    paid = run({"A": d}, cost_pct=0.0, fixed=1.0).trades[0]
+    free = run({"A": d}, cost_pct=0.0, fixed=1.0, free_from=250.0).trades[0]
+    assert abs(paid.pnl_eur - 28) < 1e-9 and abs(free.pnl_eur - 30) < 1e-9
+    big = run({"A": d}, cost_pct=0.0, risk=150.0, account=15000.0).trades[0]   # 30 shares, 3000 EUR, cap 5000
+    assert big.shares == 30 and abs(big.pnl_eur - 300) < 1e-9
+
+
+def test_main_accepts_account_and_risk_arguments(monkeypatch, capsys):
+    from src import market_data as md
+    from src import weekly_scan
+
+    r = np.random.default_rng(5)
+    idx = pd.bdate_range(end="2026-12-01", periods=1500)
+    p = 50 * np.exp(np.cumsum(r.normal(0.0008, 0.012, 1500)))
+    frame = pd.DataFrame({"Open": p, "High": p * 1.01, "Low": p * 0.99, "Close": p, "Volume": 1e6}, index=idx)
+    monkeypatch.setattr(md, "load_universe", lambda syms, **k: ({s: frame for s in syms}, []))
+    monkeypatch.setattr(weekly_scan, "load_universe_config", lambda *a, **k: {"A.DE": "A"})
+    monkeypatch.setattr(pb, "RANDOM_RUNS", 2)
+    assert pb.main(["5000", "50"]) == 0
+    out = capsys.readouterr().out
+    assert "50 € Risiko" in out and "Konto 5000 €" in out and "Variante C" in out and "Verlustgrenze 500 €" in out
