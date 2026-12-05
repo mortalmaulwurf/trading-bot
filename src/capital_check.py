@@ -7,7 +7,9 @@ abgerundet auf ganze Aktien. Ergebnis je Signal:
   kein ganzes Stück: schon 1 Aktie riskiert am Stop mehr als 15 EUR (typisch bei hohem Kurs)
   zu groß:           die Position bindet mehr als ein Drittel des Kontos (1500 EUR / 3 Positionen)
   handelbar:         sonst
-Nur das Kapital wird geprüft, nicht die Kosten (die Kostenfrage klärt ein eigener Schritt).
+Zusätzlich: Ø R und Profit-Faktor der handelbaren gegen die nicht handelbaren Signale, damit klar wird, ob die teuren
+Werte überhaupt besser sind. Vorab festgelegt: „besser" heißt Ø-R-Differenz > 0 und Welch-t ≥ 2; sonst ist Weglassen vertretbar.
+Die Kosten (Zertifikat gegen Aktie) werden hier nicht geprüft, das ist ein eigener Schritt.
 Annahmen: USD-Kurse werden mit EURUSD 1,16 umgerechnet (Annahme). Die Yahoo-Kurse sind bereinigt, alte Kurse
 liegen damit unter dem damaligen echten Kurs; die Quote „kein ganzes Stück" ist für frühe Jahre eher zu niedrig.
 Vorab festgelegte Einordnung: Zertifikate sind relevant, wenn mehr als 20 % der Signale nicht handelbar sind;
@@ -16,6 +18,7 @@ unter 10 % sind sie höchstens eine Ausnahme für einzelne Werte.
 from __future__ import annotations
 
 import math
+import numpy as np
 from collections import defaultdict
 from dataclasses import dataclass
 
@@ -42,6 +45,7 @@ class Sizing:
     value_eur: float         # position value with whole shares
     real_risk_eur: float
     status: str              # "handelbar" | "kein ganzes Stück" | "zu groß"
+    r: float = 0.0           # result of the F3 trade in R (backtest, planned risk)
 
 
 def fx_for(symbol: str) -> float:
@@ -49,7 +53,7 @@ def fx_for(symbol: str) -> float:
 
 
 def size_trade(symbol: str, date: pd.Timestamp, entry: float, stop: float,
-               risk: float = RISK_EUR, account: float = ACCOUNT_EUR, slots: int = MAX_POSITIONS) -> Sizing:
+               risk: float = RISK_EUR, account: float = ACCOUNT_EUR, slots: int = MAX_POSITIONS, r: float = 0.0) -> Sizing:
     fx = fx_for(symbol)
     price, per_share = entry / fx, (entry - stop) / fx
     frac = risk / per_share
@@ -61,11 +65,11 @@ def size_trade(symbol: str, date: pd.Timestamp, entry: float, stop: float,
         status = "zu groß"
     else:
         status = "handelbar"
-    return Sizing(symbol, date, price, (entry - stop) / entry * 100, frac, whole, value, whole * per_share, status)
+    return Sizing(symbol, date, price, (entry - stop) / entry * 100, frac, whole, value, whole * per_share, status, r)
 
 
 def size_all(trades: list[bt.Trade]) -> list[Sizing]:
-    return [size_trade(t.symbol, t.entry_date, t.entry, t.stop) for t in trades if t.entry > t.stop]
+    return [size_trade(t.symbol, t.entry_date, t.entry, t.stop, r=t.r) for t in trades if t.entry > t.stop]
 
 
 def shares_of(items: list[Sizing], status: str) -> float:
@@ -93,6 +97,59 @@ def _line(name: str, items: list[Sizing]) -> str:
 
 def _eur(x: float) -> str:
     return f"{x:,.0f}".replace(",", ".")
+
+
+@dataclass(frozen=True)
+class RStats:
+    n: int
+    avg_r: float
+    pf: float
+    win: float
+
+
+def r_stats(items: list[Sizing]) -> RStats:
+    r = np.array([s.r for s in items], dtype=float)
+    if r.size == 0:
+        return RStats(0, 0.0, 0.0, 0.0)
+    wins, losses = r[r > 0].sum(), -r[r < 0].sum()
+    pf = float("inf") if losses == 0 and wins > 0 else (wins / losses if losses > 0 else 0.0)
+    return RStats(int(r.size), float(r.mean()), float(pf), float((r > 0).mean()))
+
+
+def welch_t(a: list[Sizing], b: list[Sizing]) -> float:
+    """t value of mean R (a) minus mean R (b); 0 if there are too few trades."""
+    x, y = np.array([s.r for s in a], float), np.array([s.r for s in b], float)
+    if x.size < 2 or y.size < 2:
+        return 0.0
+    se = math.sqrt(x.var(ddof=1) / x.size + y.var(ddof=1) / y.size)
+    return float((x.mean() - y.mean()) / se) if se > 0 else 0.0
+
+
+def is_tradable(s: Sizing) -> bool:
+    return s.status == "handelbar"
+
+
+def r_verdict(items: list[Sizing]) -> str:
+    ok, bad = [s for s in items if is_tradable(s)], [s for s in items if not is_tradable(s)]
+    if len(ok) < 30 or len(bad) < 30:
+        return "zu wenige Signale für einen Vergleich."
+    t = welch_t(bad, ok)
+    diff = r_stats(bad).avg_r - r_stats(ok).avg_r
+    if diff > 0 and t >= 2:
+        return f"Die nicht handelbaren Signale sind besser (+{diff:.2f} R, t = {t:.1f}): Weglassen kostet Ertrag, eine Lösung lohnt zu prüfen."
+    return f"Kein belegter Vorteil der nicht handelbaren Signale ({diff:+.2f} R, t = {t:.1f}): Weglassen ist vertretbar."
+
+
+def r_block(items: list[Sizing]) -> list[str]:
+    ok, bad = [s for s in items if is_tradable(s)], [s for s in items if not is_tradable(s)]
+    out = []
+    for name, part in (("handelbar", ok), ("nicht handelbar", bad), ("  davon kein Stück", [s for s in items if s.status == "kein ganzes Stück"])):
+        st = r_stats(part)
+        out.append(f"    {name:<17} n={st.n:>4} · Ø R {st.avg_r:+.2f} · PF {st.pf:.2f} · Trefferquote {st.win:.0%}")
+    if ok:
+        eur = sum(s.r * s.real_risk_eur for s in ok) / len(ok)
+        out.append(f"    handelbar mit ganzen Stücken: Ø {eur:+.2f} € je Signal (R × tatsächliches Risiko)")
+    return out
 
 
 def by_symbol(items: list[Sizing], top: int = 8) -> list[str]:
@@ -126,9 +183,16 @@ def main() -> int:
         print(_line(name, part))
     print("\nWerte mit den meisten Signalen ohne ganzes Stück (alle Jahre):")
     print("\n".join(by_symbol(items)) or "  keine")
-    print("\nEinordnung (Regel vorab festgelegt):")
+    print("\nErtrag in R: handelbar gegen nicht handelbar")
+    for name, part in slices:
+        print(f"  {name}:")
+        print("\n".join(r_block(part)))
+    print("\nEinordnung (Regeln vorab festgelegt):")
     for name, part in slices[1:]:
         print(f"  {name}: {verdict(part)}")
+    print("Sind die teuren Werte besser? (Differenz Ø R, Welch-t)")
+    for name, part in slices:
+        print(f"  {name}: {r_verdict(part)}")
     print("\nHinweis: Kurse bereinigt, EURUSD 1,16 angenommen. Bruchstück-Aktien oder Zertifikate würden die Quote auf 0 % drücken, "
           "kosten aber mehr; das klärt der Kostenvergleich.")
     return 0
