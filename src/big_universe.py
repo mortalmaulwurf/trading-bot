@@ -102,18 +102,23 @@ def describe_tables(html: str) -> str:
 def load_big_universe(refresh: bool = False) -> list[str]:
     if CACHE.exists() and not refresh:
         return json.loads(CACHE.read_text(encoding="utf-8"))["symbols"]
+    lists: dict[str, list[str]] = {}
     try:
-        lists = {}
         for key, (title, minimum) in PAGES.items():
-            html = fetch(title)
-            syms = parse_symbols(html)
-            if len(syms) < minimum:
-                raise ValueError(f"{key}: nur {len(syms)} Symbole gefunden (erwartet ≥ {minimum}); Tabellen: {describe_tables(html)}")
-            lists[key] = syms
+            try:
+                html = fetch(title)
+                syms = parse_symbols(html)
+                if len(syms) < minimum:
+                    raise ValueError(f"{key}: nur {len(syms)} Symbole gefunden (erwartet ≥ {minimum}); Tabellen: {describe_tables(html)[:300]}")
+                lists[key] = syms
+            except Exception as exc:
+                if key == "sp500":  # the main list is required, the Nasdaq 100 only adds a few names
+                    raise
+                print(f"Hinweis: {key} nicht ladbar, weiter ohne ({str(exc)[:200]})")
     except Exception as exc:  # network or layout change
         if MANUAL.exists():
             return sorted({yahoo_symbol(s) for s in MANUAL.read_text(encoding="utf-8").split() if s.strip()})
-        raise RuntimeError(f"Konstituenten nicht ladbar ({exc}). Alternative: Symbole zeilenweise in {MANUAL} legen.") from exc
+        raise RuntimeError(f"Konstituenten nicht ladbar ({str(exc)[:300]}). Alternative: Symbole zeilenweise in {MANUAL} legen.") from exc
     symbols = sorted(set().union(*lists.values()))
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     CACHE.write_text(json.dumps({"symbols": symbols, "counts": {k: len(v) for k, v in lists.items()}}), encoding="utf-8")

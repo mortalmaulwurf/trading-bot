@@ -61,7 +61,7 @@ def main(argv: list[str] | None = None) -> int:
 
     argv = sys.argv[1:] if argv is None else argv
     symbols = load_big_universe(refresh="--refresh" in argv)
-    print(f"Universum: {len(symbols)} Symbole (aktuelle Konstituenten S&P 500 + Nasdaq 100, Survivorship Bias bleibt)")
+    print(f"Universum: {len(symbols)} Symbole (aktuelle Konstituenten, Survivorship Bias bleibt)")
     data, issues = md.load_universe(symbols, years=12)
     errors = [i for i in issues if i.severity == "error"]
     print(f"Geladen: {len(data)} · Fehler: {len(errors)} · Warnungen: {len(issues) - len(errors)}")
