@@ -83,12 +83,13 @@ class Result:
     avg_open: float
 
 
-def prepare(data: dict[str, pd.DataFrame]) -> tuple[dict[str, SymData], dict[pd.Timestamp, list[tuple[str, int]]]]:
+def prepare(data: dict[str, pd.DataFrame], strategy: bt.Strategy = bt.f3, momentum_bars: int = MOMENTUM_DAYS,
+            ) -> tuple[dict[str, SymData], dict[pd.Timestamp, list[tuple[str, int]]]]:
     sd: dict[str, SymData] = {}
     entries: dict[pd.Timestamp, list[tuple[str, int]]] = defaultdict(list)
     for sym, df in data.items():
-        sig = bt.f3(df)
-        mom = (df["Close"] / df["Close"].shift(MOMENTUM_DAYS) - 1).to_numpy()
+        sig = strategy(df)
+        mom = (df["Close"] / df["Close"].shift(momentum_bars) - 1).to_numpy()
         d = SymData(df.index, df["Open"].to_numpy(), df["Low"].to_numpy(), sig.entry.to_numpy(), sig.stop.to_numpy(),
                     sig.exit_close.to_numpy(), mom, fx_for(sym), {t: i for i, t in enumerate(df.index)})
         sd[sym] = d
@@ -153,7 +154,7 @@ def simulate(
             if shares < 1:
                 missed["nicht handelbar (kein ganzes Stück)"] += 1
             elif shares * entry / d.fx > cap:
-                missed["zu groß (> 500 EUR)"] += 1
+                missed[f"zu groß (> {cap:.0f} EUR)"] += 1
             else:
                 m = d.momentum[i - 1]
                 cands.append((float(m) if np.isfinite(m) else -np.inf, sym, i, float(stop), shares))
