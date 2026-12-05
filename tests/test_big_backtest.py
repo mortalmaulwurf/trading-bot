@@ -45,3 +45,10 @@ def test_decide_rules():
     assert bb.decide(s(200, 0.25), -0.02) == "unklar"
     assert bb.decide(s(200, 0.10), 0.05) == "Edge zu schwach"
     assert bb.decide(s(10, 0.50), 0.2) == "unklar"
+
+
+def test_parse_symbols_nested_table_and_nbsp_header():
+    html = ("<table><tr><td><table><tr><th>Ticker&nbsp;symbol</th><th>Company</th></tr>"
+            "<tr><th>ADBE</th><td>Adobe</td></tr><tr><td>ABNB</td><td>Airbnb</td></tr></table></td></tr></table>")
+    assert bu.parse_symbols(html) == ["ADBE", "ABNB"]
+    assert "Zeilen" in bu.describe_tables(html)

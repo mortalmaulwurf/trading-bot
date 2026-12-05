@@ -23,39 +23,43 @@ SYMBOL_OK = re.compile(r"^[A-Z0-9]{1,6}([.\-][A-Z0-9]{1,2})?$")
 
 
 class _Tables(HTMLParser):
-    """Collects every table as a list of rows, each a list of cell texts."""
+    """Collects every table (nested ones too) as a list of rows, each a list of cell texts."""
 
     def __init__(self) -> None:
         super().__init__()
         self.tables: list[list[list[str]]] = []
-        self._depth = 0
-        self._row: Optional[list[str]] = None
-        self._cell: Optional[list[str]] = None
+        self._stack: list[dict] = []
 
     def handle_starttag(self, tag, attrs):
         if tag == "table":
-            self._depth += 1
-            if self._depth == 1:
-                self.tables.append([])
-        elif self._depth == 1 and tag == "tr":
-            self._row = []
-        elif self._depth == 1 and tag in ("td", "th") and self._row is not None:
-            self._cell = []
+            rows: list[list[str]] = []
+            self.tables.append(rows)
+            self._stack.append({"rows": rows, "row": None, "cell": None})
+        elif not self._stack:
+            return
+        elif tag == "tr":
+            self._stack[-1]["row"] = []
+        elif tag in ("td", "th") and self._stack[-1]["row"] is not None:
+            self._stack[-1]["cell"] = []
 
     def handle_endtag(self, tag):
+        if not self._stack:
+            return
+        top = self._stack[-1]
         if tag == "table":
-            self._depth = max(0, self._depth - 1)
-        elif self._depth == 1 and tag in ("td", "th") and self._cell is not None and self._row is not None:
-            self._row.append(re.sub(r"\[.*?\]", "", "".join(self._cell)).strip())
-            self._cell = None
-        elif self._depth == 1 and tag == "tr" and self._row is not None:
-            if self._row:
-                self.tables[-1].append(self._row)
-            self._row = None
+            self._stack.pop()
+        elif tag in ("td", "th") and top["cell"] is not None and top["row"] is not None:
+            text = re.sub(r"\[.*?\]", "", "".join(top["cell"])).replace("\xa0", " ")
+            top["row"].append(" ".join(text.split()))
+            top["cell"] = None
+        elif tag == "tr" and top["row"] is not None:
+            if top["row"]:
+                top["rows"].append(top["row"])
+            top["row"] = None
 
     def handle_data(self, data):
-        if self._cell is not None:
-            self._cell.append(data)
+        if self._stack and self._stack[-1]["cell"] is not None:
+            self._stack[-1]["cell"].append(data)
 
 
 def yahoo_symbol(s: str) -> str:
@@ -70,7 +74,7 @@ def parse_symbols(html: str) -> list[str]:
         if not rows:
             continue
         head = [c.lower() for c in rows[0]]
-        col = next((i for i, c in enumerate(head) if c in ("symbol", "ticker")), None)
+        col = next((i for i, c in enumerate(head) if "symbol" in c or "ticker" in c), None)
         if col is None:
             continue
         out = [r[col].strip().upper() for r in rows[1:] if len(r) > col and SYMBOL_OK.match(r[col].strip().upper())]
@@ -88,15 +92,23 @@ def fetch(title: str) -> str:
     return r.text
 
 
+def describe_tables(html: str) -> str:
+    """Diagnostic for a failed parse: header row of the first tables."""
+    p = _Tables()
+    p.feed(html)
+    return "; ".join(f"{len(rows)} Zeilen {rows[0][:4]}" for rows in p.tables[:6] if rows) or "keine Tabellen"
+
+
 def load_big_universe(refresh: bool = False) -> list[str]:
     if CACHE.exists() and not refresh:
         return json.loads(CACHE.read_text(encoding="utf-8"))["symbols"]
     try:
         lists = {}
         for key, (title, minimum) in PAGES.items():
-            syms = parse_symbols(fetch(title))
+            html = fetch(title)
+            syms = parse_symbols(html)
             if len(syms) < minimum:
-                raise ValueError(f"{key}: nur {len(syms)} Symbole gefunden (erwartet ≥ {minimum})")
+                raise ValueError(f"{key}: nur {len(syms)} Symbole gefunden (erwartet ≥ {minimum}); Tabellen: {describe_tables(html)}")
             lists[key] = syms
     except Exception as exc:  # network or layout change
         if MANUAL.exists():
