@@ -10,6 +10,7 @@
 #   ./update.sh portfolio [KONTO [RISIKO]] -> F3 as a portfolio: max 3 positions, whole shares, selection rule vs random (takes ~1-2 min)
 #   ./update.sh big      -> F3 per-trade test on S&P 500 + Nasdaq 100 (~500 stocks; first run downloads everything, takes a long time)
 #   ./update.sh regime   -> same universe, F3 only when SPY is above its 200-day average (uses the cache from 'big')
+#   ./update.sh weinstein -> Weinstein stage-2 breakout (weekly) on the same universe (uses the cache from 'big')
 #   ./update.sh zert     -> how many F3 signals are tradable with whole shares at 15 EUR risk (capital check)
 #   ./update.sh check SAP.DE [RWE.DE ...] -> check single stocks against F3 and the dip rule
 set -euo pipefail
@@ -42,9 +43,10 @@ case "${1:-dip}" in
   portfolio) shift; cmd=(python -m src.portfolio_backtest "$@") ;;
   zert)     cmd=(python -m src.capital_check) ;;
   regime)   cmd=(python -m src.regime_backtest) ;;
+  weinstein) cmd=(python -m src.weinstein_backtest) ;;
   big)      shift; cmd=(python -m src.big_backtest "$@") ;;
   check)    shift; cmd=(python -m src.check "$@") ;;
-  *) echo "Unbekannt: $1 (weekly | dip | backtest | dip-backtest | retest | zert | portfolio | big | regime | web | check SYMBOL)"; exit 1 ;;
+  *) echo "Unbekannt: $1 (weekly | dip | backtest | dip-backtest | retest | zert | portfolio | big | regime | weinstein | web | check SYMBOL)"; exit 1 ;;
 esac
 
 echo "== Lauf: ${cmd[*]} =="
