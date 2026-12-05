@@ -465,9 +465,10 @@ let rz; addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() 
 // Long knock-out on the signal: entry = signal close, stop = signal stop, sizing for the fixed risk.
 // Assumptions: delta 1, constant premium, stop executed at the level (gaps can be worse).
 const T_KEY = "turbo-v1";
-const T_DEF = { fee: "1", spread: "0,01", rate: "6", days: "14", fx: "1,16" };
+const T_DEF = { fee: "1", spread: "0,01", rate: "4", days: "14", fx: "1,16" };
 let tStore = { global: { ...T_DEF }, sym: {} };
 try { tStore = { ...tStore, ...JSON.parse(localStorage.getItem(T_KEY) || "{}") }; } catch (e) { /* storage unavailable */ }
+if (tStore.global && tStore.global.rate === "6") tStore.global.rate = "4";  // old default; the RWE mini future adjusts at 4 % p.a.
 const tSave = () => { try { localStorage.setItem(T_KEY, JSON.stringify(tStore)); } catch (e) { /* storage unavailable */ } };
 const num = (v) => { const t = String(v || "").trim().replace(/\s/g, ""); if (!t) return NaN;
   const n = Number(t.includes(",") ? t.replace(/\./g, "").replace(",", ".") : t); return isFinite(n) ? n : NaN; };
