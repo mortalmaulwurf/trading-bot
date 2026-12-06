@@ -148,6 +148,12 @@ def run() -> int:
     out = Path(__file__).resolve().parent.parent / "data" / "weekly_scan.json"
     out.parent.mkdir(exist_ok=True)
     out.write_text(json.dumps([asdict(r) for r in rows], ensure_ascii=False, indent=1))
+    try:  # paper tracking of the Weinstein breakout on the large universe; must never break the weekly scan
+        from .weinstein_paper import run_paper
+
+        run_paper(today)
+    except Exception:
+        logger.exception("Weinstein-Paper-Tracking fehlgeschlagen")
     return 0
 
 

@@ -13,6 +13,7 @@
 #   ./update.sh weinstein -> Weinstein stage-2 breakout (weekly) on the same universe (uses the cache from 'big')
 #   ./update.sh weinstein-portfolio [KONTO [RISIKO]] -> Weinstein as a portfolio with 3 positions (exploratory, takes ~1-2 min)
 #   ./update.sh dip-big [--all] -> dip rule on ~250 (or --all ~500) S&P stocks + earnings filter; takes hours, resumable (keep the SSH session open)
+#   ./update.sh paper    -> Weinstein paper tracking now (new signals, journal, open/closed results); also runs at the end of 'weekly'
 #   ./update.sh zert     -> how many F3 signals are tradable with whole shares at 15 EUR risk (capital check)
 #   ./update.sh check SAP.DE [RWE.DE ...] -> check single stocks against F3 and the dip rule
 set -euo pipefail
@@ -48,9 +49,10 @@ case "${1:-dip}" in
   weinstein) cmd=(python -m src.weinstein_backtest) ;;
   weinstein-portfolio) shift; cmd=(python -m src.weinstein_portfolio "$@") ;;
   dip-big)  shift; cmd=(python -m src.dip_big_backtest "$@") ;;
+  paper)    cmd=(python -m src.weinstein_paper) ;;
   big)      shift; cmd=(python -m src.big_backtest "$@") ;;
   check)    shift; cmd=(python -m src.check "$@") ;;
-  *) echo "Unbekannt: $1 (weekly | dip | backtest | dip-backtest | retest | zert | portfolio | big | regime | weinstein | weinstein-portfolio | dip-big | web | check SYMBOL)"; exit 1 ;;
+  *) echo "Unbekannt: $1 (weekly | dip | backtest | dip-backtest | retest | zert | portfolio | big | regime | weinstein | weinstein-portfolio | dip-big | paper | web | check SYMBOL)"; exit 1 ;;
 esac
 
 echo "== Lauf: ${cmd[*]} =="
