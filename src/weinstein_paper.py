@@ -13,8 +13,9 @@ import datetime as dt
 import logging
 import math
 import sys
+from collections import Counter
 from dataclasses import dataclass
-from typing import Optional
+from typing import Mapping, Optional, Sequence
 
 import numpy as np
 import pandas as pd
@@ -23,6 +24,7 @@ from . import backtest as bt
 from . import dip_scan as dip
 from . import market_data as md
 from . import signal_features as sf
+from . import universe_snapshot as us
 from .capital_check import RISK_EUR, fx_for
 from .config import get_telegram_credentials
 from .notifier import send_telegram_message
@@ -127,19 +129,38 @@ def planned_shares(symbol: str, close: float, stop: float) -> int:
     return int(math.floor(RISK_EUR / per)) if per > 0 else 0
 
 
+CLUSTER_MIN = 3   # this many new signals in one sector count as one common risk
+
+
+def held_sectors(tracked: list[tuple[dict[str, str], Follow]], sectors: Mapping[str, str]) -> set[str]:
+    """Sectors with a position the user took (decision 'genommen') that is still waiting for entry or open."""
+    return {sectors[r["symbol"]] for r, f in tracked
+            if r.get("decision") == "genommen" and f.status in ("wartet", "offen") and sectors.get(r["symbol"])}
+
+
 def format_message(signals: list[WSignal], tracked: list[tuple[dict[str, str], Follow]], today: dt.date,
-                   market: Optional[sf.MarketState] = None) -> str:
+                   market: Optional[sf.MarketState] = None, sectors: Optional[Mapping[str, str]] = None,
+                   extra_lines: Sequence[str] = ()) -> str:
+    sectors = sectors or {}
+    held = held_sectors(tracked, sectors)
     lines = [f"*Weinstein Paper-Tracking {today:%d.%m.%Y}*", ""]
-    if market is not None:
-        lines += [sf.format_market_line(market), ""]
+    head = ([sf.format_market_line(market)] if market is not None else []) + list(extra_lines)
+    if head:
+        lines += head + [""]
     if signals:
         lines.append(f"Neue Signale ({len(signals)}), Einstieg zur Montagseröffnung, nur Beobachtung:")
         for s in signals[:15]:
             n = planned_shares(s.symbol, s.close, s.stop)
             size = f"{n} Stück bei 15 € Risiko" if n else "kein ganzes Stück: überspringen"
-            lines.append(f"• {s.symbol}: Schluss {s.close}, Stop {s.stop}, Volumen {s.volume_x}×, {size}")
+            sector = sectors.get(s.symbol, "")
+            tag = (f" · {sector}" + (" ⚠ Sektor schon belegt" if sector in held else "")) if sector else ""
+            lines.append(f"• {s.symbol}: Schluss {s.close}, Stop {s.stop}, Volumen {s.volume_x}×, {size}{tag}")
         if len(signals) > 15:
             lines.append(f"… und {len(signals) - 15} weitere (alle im Journal)")
+        clusters = [(sec, n) for sec, n in Counter(sectors[s.symbol] for s in signals if sectors.get(s.symbol)).most_common()
+                    if n >= CLUSTER_MIN]
+        for sec, n in clusters:
+            lines.append(f"Sektor-Häufung: {sec} {n} von {len(signals)} Signalen, hoch korreliert, Risiko zusammen rechnen.")
     else:
         lines.append("Keine neuen Signale diese Woche.")
     closed = [f.r for _, f in tracked if f.status == "geschlossen" and f.r is not None]
@@ -169,17 +190,25 @@ def run_paper(today: Optional[dt.date] = None) -> int:
     added = dip.append_journal(journal_rows(signals), strategy=STRATEGY)
     logger.info("Weinstein: %d Signale, %d neu im Journal", len(signals), added)
     journal = dip.read_journal()
+    sectors: dict[str, str] = {}
+    universe_lines: list[str] = []
+    try:  # index membership and sectors: information only, the scan universe itself is not changed
+        snap = us.snapshot(today)
+        sectors = snap.members
+        universe_lines = us.message_lines(snap, [s for s in symbols])
+    except Exception:
+        logger.exception("Indexliste fehlgeschlagen")
     market = None
     try:  # evaluation data only; a failure here must never stop the paper tracking itself
         if spy_daily is None:
             logger.warning("Marktsymbol %s nicht ladbar, keine Signal-Merkmale diese Woche", sf.MARKET_SYMBOL)
         else:
-            market, n_feat = sf.update_features(weekly, completed_weekly(spy_daily, today), journal)
+            market, n_feat = sf.update_features(weekly, completed_weekly(spy_daily, today), journal, sectors=sectors)
             logger.info("Signal-Merkmale: %d neue Zeilen", n_feat)
     except Exception:
         logger.exception("Signal-Merkmale fehlgeschlagen")
     tracked = tracking(weekly, journal)
-    message = format_message(signals, tracked, today, market)
+    message = format_message(signals, tracked, today, market, sectors, universe_lines)
     print(message)
     token, chat_id = get_telegram_credentials()
     if token and chat_id:

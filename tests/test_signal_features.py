@@ -6,6 +6,7 @@ import pytest
 
 from src import big_universe, dip_scan as dip, market_data as md
 from src import signal_features as sf
+from src import universe_snapshot as us
 from src import weinstein_paper as wp
 from tests.test_weinstein_backtest import weekly
 
@@ -137,7 +138,8 @@ def test_run_paper_writes_journal_and_features_and_keeps_spy_out_of_the_signals(
     orig_append, orig_read, orig_update = dip.append_journal, dip.read_journal, sf.update_features
     monkeypatch.setattr(dip, "append_journal", lambda rows, strategy: orig_append(rows, journal_path, strategy))
     monkeypatch.setattr(dip, "read_journal", lambda: orig_read(journal_path))
-    monkeypatch.setattr(sf, "update_features", lambda w, s, j: orig_update(w, s, j, feature_path))
+    monkeypatch.setattr(sf, "update_features", lambda w, s, j, sectors=None: orig_update(w, s, j, feature_path, sectors))
+    monkeypatch.setattr(us, "snapshot", lambda today: us.SnapshotResult({"AAA": "Energy"}, baseline=True, fresh=True))
     monkeypatch.setattr(big_universe, "load_big_universe", lambda: ["AAA"])
     monkeypatch.setattr(wp, "get_telegram_credentials", lambda: (None, None))
     monkeypatch.setattr(md, "load_universe", lambda symbols, **kw: (
@@ -146,5 +148,53 @@ def test_run_paper_writes_journal_and_features_and_keeps_spy_out_of_the_signals(
     assert wp.run_paper(dt.date(2026, 12, 5)) == 0
     assert [r["symbol"] for r in orig_read(journal_path)] == ["AAA"]        # SPY is never a signal
     rows = sf.read_features(feature_path)
-    assert [r["symbol"] for r in rows] == ["AAA"] and rows[0]["spy_stage2"] == "1"
-    assert "Markt: S&P 500 in Phase 2: ja" in capsys.readouterr().out
+    assert [r["symbol"] for r in rows] == ["AAA"] and rows[0]["spy_stage2"] == "1" and rows[0]["sector"] == "Energy"
+    out = capsys.readouterr().out
+    assert "Markt: S&P 500 in Phase 2: ja" in out and "AAA" in out and "Energy" in out
+    assert "Indexliste erstmals gespeichert" in out
+
+
+def test_sector_columns_and_cluster_count():
+    data = {"A": weekly(n=80), "B": weekly(n=80), "C": weekly(n=80)}
+    d = last_date(data["A"])
+    sectors = {"A": "Energy", "B": "Energy", "C": "Utilities"}
+    feats = {f.symbol: f for f in sf.build_features([(d, "A"), (d, "B"), (d, "C")], data, weekly(n=80, spike_last=False), sectors)}
+    assert feats["A"].sector == "Energy" and feats["A"].sector_signals_week == 2 and feats["C"].sector_signals_week == 1
+    unknown = sf.build_features([(d, "A")], data, weekly(n=80, spike_last=False))[0]
+    assert unknown.sector == "" and unknown.sector_signals_week == 0
+
+
+def test_old_feature_file_gets_new_columns_without_losing_rows(tmp_path):
+    path = tmp_path / "f.csv"
+    old_cols = sf.FEATURE_COLUMNS[:-2]
+    path.write_text(";".join(old_cols) + "\n" + ";".join(["2026-11-27", "OLD"] + ["1"] * (len(old_cols) - 2)) + "\n", encoding="utf-8-sig")
+    data = {"A": weekly(n=80)}
+    feats = sf.build_features([(last_date(data["A"]), "A")], data, weekly(n=80, spike_last=False), {"A": "Energy"})
+    assert sf.append_features(feats, path) == 1
+    rows = sf.read_features(path)
+    assert [r["symbol"] for r in rows] == ["OLD", "A"] and rows[0]["sector"] == "" and rows[1]["sector"] == "Energy"
+    assert path.read_text(encoding="utf-8-sig").splitlines()[0].split(";") == sf.FEATURE_COLUMNS
+
+
+def sig(symbol, vol=3.0):
+    return wp.WSignal("2026-12-04", symbol, 100.0, 95.0, 90.0, 92.0, vol)
+
+
+def test_message_shows_sector_cluster_and_taken_sector_warning():
+    sectors = {"A": "Energy", "B": "Energy", "C": "Energy", "D": "Utilities"}
+    signals = [sig("A"), sig("B"), sig("C"), sig("D")]
+    taken = [({"strategy": "weinstein", "symbol": "X", "date": "2026-11-27", "decision": "genommen"},
+              wp.Follow("offen", 90.0, None, 0.4))]
+    msg = wp.format_message(signals, taken, dt.date(2026, 12, 5), None, {**sectors, "X": "Utilities"}, ["Index-Änderungen: neu ZZZ · raus –"])
+    assert "Sektor-Häufung: Energy 3 von 4 Signalen" in msg and "Index-Änderungen: neu ZZZ" in msg
+    d_line = next(line for line in msg.splitlines() if line.startswith("• D:"))
+    a_line = next(line for line in msg.splitlines() if line.startswith("• A:"))
+    assert "⚠ Sektor schon belegt" in d_line and "Utilities" in d_line and "⚠" not in a_line
+
+
+def test_taken_but_closed_or_untaken_positions_do_not_block_a_sector():
+    sectors = {"A": "Energy", "X": "Energy"}
+    closed = [({"strategy": "weinstein", "symbol": "X", "date": "d", "decision": "genommen"}, wp.Follow("geschlossen", 1.0, 2.0, 1.0))]
+    skipped = [({"strategy": "weinstein", "symbol": "X", "date": "d", "decision": "verworfen"}, wp.Follow("offen", 1.0, None, 0.1))]
+    assert wp.held_sectors(closed, sectors) == set() and wp.held_sectors(skipped, sectors) == set()
+    assert wp.held_sectors([({"symbol": "X", "decision": "genommen"}, wp.Follow("wartet"))], sectors) == {"Energy"}

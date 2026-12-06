@@ -56,6 +56,8 @@ class SignalFeatures:
     stop_pct: float           # distance close -> stop in % of the close
     high_age_weeks: int       # weeks since the 26-week high was set (1 = the week before; larger = longer base)
     volume_x: float           # breakout-week volume / average of the previous VOLUME_WEEKS weeks
+    sector: str = ""          # today's GICS sector from the index snapshot ("" if unknown); not price-derived
+    sector_signals_week: int = 0   # signals of the same sector in the same week (0 = sector unknown)
 
 
 FEATURE_COLUMNS = [f.name for f in fields(SignalFeatures)]
@@ -91,7 +93,8 @@ def market_state(weekly: Mapping[str, pd.DataFrame], spy: pd.DataFrame, date: st
         breadth_pct=round(100 * float(np.mean(flags)), 1), breadth_n=len(flags), signals_week=signals_week)
 
 
-def signal_features(w: pd.DataFrame, spy: pd.DataFrame, symbol: str, date: str, market: MarketState) -> Optional[SignalFeatures]:
+def signal_features(w: pd.DataFrame, spy: pd.DataFrame, symbol: str, date: str, market: MarketState,
+                    sector: str = "", sector_signals_week: int = 0) -> Optional[SignalFeatures]:
     """Features of one signal from data up to and including the signal week."""
     ts = pd.Timestamp(date)
     if ts not in w.index:
@@ -111,15 +114,21 @@ def signal_features(w: pd.DataFrame, spy: pd.DataFrame, symbol: str, date: str, 
         breadth_pct=market.breadth_pct, signals_week=market.signals_week,
         mansfield_rs=None if rs is None else round(rs, 4),
         stop_pct=round((close - stop) / close * 100, 2), high_age_weeks=age,
-        volume_x=round(float(w["Volume"].iloc[-1]) / vol_avg, 2) if vol_avg > 0 else 0.0)
+        volume_x=round(float(w["Volume"].iloc[-1]) / vol_avg, 2) if vol_avg > 0 else 0.0,
+        sector=sector, sector_signals_week=sector_signals_week if sector else 0)
 
 
-def build_features(pairs: Sequence[tuple[str, str]], weekly: Mapping[str, pd.DataFrame], spy: pd.DataFrame) -> list[SignalFeatures]:
+def build_features(pairs: Sequence[tuple[str, str]], weekly: Mapping[str, pd.DataFrame], spy: pd.DataFrame,
+                   sectors: Optional[Mapping[str, str]] = None) -> list[SignalFeatures]:
     """Features for (date, symbol) pairs; pairs without enough data are skipped."""
+    sectors = sectors or {}
     stage2 = {s: stage2_series(w) for s, w in weekly.items()}
     per_date: dict[str, int] = {}
-    for date, _ in pairs:
+    per_sector: dict[tuple[str, str], int] = {}
+    for date, symbol in pairs:
         per_date[date] = per_date.get(date, 0) + 1
+        if sectors.get(symbol):
+            per_sector[(date, sectors[symbol])] = per_sector.get((date, sectors[symbol]), 0) + 1
     markets = {d: market_state(weekly, spy, d, n, stage2) for d, n in per_date.items()}
     out: list[SignalFeatures] = []
     for date, symbol in pairs:
@@ -127,7 +136,8 @@ def build_features(pairs: Sequence[tuple[str, str]], weekly: Mapping[str, pd.Dat
         if market is None or symbol not in weekly:
             logger.warning("Keine Merkmale für %s %s (Daten fehlen)", symbol, date)
             continue
-        feat = signal_features(weekly[symbol], spy, symbol, date, market)
+        sector = sectors.get(symbol) or ""
+        feat = signal_features(weekly[symbol], spy, symbol, date, market, sector, per_sector.get((date, sector), 0))
         if feat is not None:
             out.append(feat)
     return out
@@ -148,9 +158,27 @@ def read_features(path: Path = FEATURE_PATH) -> list[dict[str, str]]:
         return list(csv.DictReader(f, delimiter=DELIMITER))
 
 
+def _migrate_header(path: Path) -> None:
+    """Rewrite a file written with an older column set (new columns stay empty for old rows)."""
+    if not path.exists() or path.stat().st_size == 0:
+        return
+    with open(path, newline="", encoding="utf-8-sig") as f:
+        header = f.readline().strip().split(DELIMITER)
+    if header == FEATURE_COLUMNS:
+        return
+    rows = read_features(path)
+    tmp = path.with_suffix(".tmp")
+    with open(tmp, "w", newline="", encoding="utf-8-sig") as f:
+        w = csv.DictWriter(f, fieldnames=FEATURE_COLUMNS, delimiter=DELIMITER, extrasaction="ignore", restval="")
+        w.writeheader()
+        w.writerows(rows)
+    tmp.replace(path)
+
+
 def append_features(feats: Sequence[SignalFeatures], path: Path = FEATURE_PATH) -> int:
     """Append features for new (date, symbol) keys; existing rows stay untouched."""
     path.parent.mkdir(parents=True, exist_ok=True)
+    _migrate_header(path)
     existing = {(r["date"], r["symbol"]) for r in read_features(path)}
     new = [f for f in feats if (f.date, f.symbol) not in existing]
     write_header = not path.exists() or path.stat().st_size == 0
@@ -169,7 +197,7 @@ def load_feature_table(path: Path = FEATURE_PATH) -> pd.DataFrame:
 
 
 def update_features(weekly: Mapping[str, pd.DataFrame], spy: pd.DataFrame, journal_rows: Sequence[Mapping[str, str]],
-                    path: Path = FEATURE_PATH) -> tuple[Optional[MarketState], int]:
+                    path: Path = FEATURE_PATH, sectors: Optional[Mapping[str, str]] = None) -> tuple[Optional[MarketState], int]:
     """Add features for every journaled Weinstein signal that has none yet (new signals and backfill).
 
     Returns the market state of the latest completed week (for the Telegram message) and the number of new rows.
@@ -177,7 +205,7 @@ def update_features(weekly: Mapping[str, pd.DataFrame], spy: pd.DataFrame, journ
     rows = [r for r in journal_rows if r.get("strategy") == STRATEGY]
     have = {(r["date"], r["symbol"]) for r in read_features(path)}
     pairs = sorted({(r["date"], r["symbol"]) for r in rows} - have)
-    added = append_features(build_features(pairs, weekly, spy), path) if pairs else 0
+    added = append_features(build_features(pairs, weekly, spy, sectors), path) if pairs else 0
     latest = f"{spy.index[-1]:%Y-%m-%d}"
     current = market_state(weekly, spy, latest, sum(1 for r in rows if r["date"] == latest))
     return current, added
