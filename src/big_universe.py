@@ -66,8 +66,8 @@ def yahoo_symbol(s: str) -> str:
     return s.strip().upper().replace(".", "-")
 
 
-def parse_symbols(html: str) -> list[str]:
-    """Symbols from the first table whose header has a 'Symbol' or 'Ticker' column."""
+def parse_members(html: str) -> list[tuple[str, Optional[str]]]:
+    """(symbol, GICS sector or None) from the first table with a 'Symbol' or 'Ticker' column."""
     p = _Tables()
     p.feed(html)
     for rows in p.tables:
@@ -77,10 +77,20 @@ def parse_symbols(html: str) -> list[str]:
         col = next((i for i, c in enumerate(head) if "symbol" in c or "ticker" in c), None)
         if col is None:
             continue
-        out = [r[col].strip().upper() for r in rows[1:] if len(r) > col and SYMBOL_OK.match(r[col].strip().upper())]
+        sec = next((i for i, c in enumerate(head) if "sector" in c and "sub" not in c), None)
+        out: list[tuple[str, Optional[str]]] = []
+        for r in rows[1:]:
+            if len(r) > col and SYMBOL_OK.match(r[col].strip().upper()):
+                sector = r[sec].strip() if sec is not None and len(r) > sec else ""
+                out.append((yahoo_symbol(r[col]), sector or None))
         if out:
-            return [yahoo_symbol(s) for s in out]
+            return out
     return []
+
+
+def parse_symbols(html: str) -> list[str]:
+    """Symbols from the first table whose header has a 'Symbol' or 'Ticker' column."""
+    return [symbol for symbol, _ in parse_members(html)]
 
 
 def fetch(title: str) -> str:
