@@ -22,6 +22,7 @@ import pandas as pd
 from . import backtest as bt
 from . import dip_scan as dip
 from . import market_data as md
+from . import signal_features as sf
 from .capital_check import RISK_EUR, fx_for
 from .config import get_telegram_credentials
 from .notifier import send_telegram_message
@@ -126,8 +127,11 @@ def planned_shares(symbol: str, close: float, stop: float) -> int:
     return int(math.floor(RISK_EUR / per)) if per > 0 else 0
 
 
-def format_message(signals: list[WSignal], tracked: list[tuple[dict[str, str], Follow]], today: dt.date) -> str:
+def format_message(signals: list[WSignal], tracked: list[tuple[dict[str, str], Follow]], today: dt.date,
+                   market: Optional[sf.MarketState] = None) -> str:
     lines = [f"*Weinstein Paper-Tracking {today:%d.%m.%Y}*", ""]
+    if market is not None:
+        lines += [sf.format_market_line(market), ""]
     if signals:
         lines.append(f"Neue Signale ({len(signals)}), Einstieg zur Montagseröffnung, nur Beobachtung:")
         for s in signals[:15]:
@@ -156,13 +160,26 @@ def run_paper(today: Optional[dt.date] = None) -> int:
     from .weekly_scan import completed_weekly
 
     today = today or dt.date.today()
-    data, _ = md.load_universe(load_big_universe())
+    symbols = load_big_universe()
+    own_benchmark = sf.MARKET_SYMBOL not in symbols   # the market symbol is only a reference, never a signal candidate
+    data, _ = md.load_universe(symbols + [sf.MARKET_SYMBOL] if own_benchmark else symbols)
+    spy_daily = data.pop(sf.MARKET_SYMBOL, None) if own_benchmark else data.get(sf.MARKET_SYMBOL)
     weekly = {s: completed_weekly(df, today) for s, df in data.items()}
     signals = find_signals(weekly)
     added = dip.append_journal(journal_rows(signals), strategy=STRATEGY)
     logger.info("Weinstein: %d Signale, %d neu im Journal", len(signals), added)
-    tracked = tracking(weekly, dip.read_journal())
-    message = format_message(signals, tracked, today)
+    journal = dip.read_journal()
+    market = None
+    try:  # evaluation data only; a failure here must never stop the paper tracking itself
+        if spy_daily is None:
+            logger.warning("Marktsymbol %s nicht ladbar, keine Signal-Merkmale diese Woche", sf.MARKET_SYMBOL)
+        else:
+            market, n_feat = sf.update_features(weekly, completed_weekly(spy_daily, today), journal)
+            logger.info("Signal-Merkmale: %d neue Zeilen", n_feat)
+    except Exception:
+        logger.exception("Signal-Merkmale fehlgeschlagen")
+    tracked = tracking(weekly, journal)
+    message = format_message(signals, tracked, today, market)
     print(message)
     token, chat_id = get_telegram_credentials()
     if token and chat_id:

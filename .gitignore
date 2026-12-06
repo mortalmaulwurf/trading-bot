@@ -6,3 +6,4 @@ venv/
 data/cache/
 data/weekly_scan.json
 data/dip_journal.csv
+data/weinstein_features.csv
