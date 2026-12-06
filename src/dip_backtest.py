@@ -73,7 +73,10 @@ def simulate_dip(
     cost: float = bt.COST_PER_SIDE,
     exit_mode: str = "plan",
     zones_cache: Optional[dict[tuple[str, int], Zones]] = None,
+    entry_block: Optional[np.ndarray] = None,
+    signal_cache: Optional[dict[tuple[str, int], tuple]] = None,
 ) -> list[bt.Trade]:
+    """entry_block: bool per bar, True = no entry on that day (earnings filter); signal_cache: reuse of evaluate_symbol results."""
     cache = zones_cache if zones_cache is not None else {}
     ok = trend_mask(daily, bench).to_numpy()
     broken = below_30w(daily).to_numpy()
@@ -105,7 +108,8 @@ def simulate_dip(
         # 1) enter at today's open on yesterday's signal
         if pos is None and signal is not None:
             planned_risk = signal.close - signal.stop
-            if planned_risk > 0 and signal.stop < o[i] < signal.target:
+            blocked = entry_block is not None and bool(entry_block[i])
+            if planned_risk > 0 and signal.stop < o[i] < signal.target and not blocked:
                 # position size is fixed at the signal (15 EUR / (close - stop)), as on the dashboard;
                 # R is measured against that planned risk, not against the gap-shrunk risk at the open
                 pos = _Pos(o[i], signal.stop, planned_risk, signal.target, idx[i], signal.stop)
@@ -134,7 +138,13 @@ def simulate_dip(
                 finish(i + 1, o[i + 1])
                 continue
         if pos is None and ok[i]:
-            cand, stage = dip.evaluate_symbol(symbol, symbol, daily.iloc[: i + 1], rules, zones_at(i))
+            key = (symbol, i)
+            if signal_cache is not None and key in signal_cache:
+                cand, stage = signal_cache[key]
+            else:
+                cand, stage = dip.evaluate_symbol(symbol, symbol, daily.iloc[: i + 1], rules, zones_at(i))
+                if signal_cache is not None:
+                    signal_cache[key] = (cand, stage)
             signal = cand if stage == "ok" else None
     return trades  # a still-open position is not counted
 
