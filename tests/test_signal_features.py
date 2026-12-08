@@ -166,7 +166,7 @@ def test_sector_columns_and_cluster_count():
 
 def test_old_feature_file_gets_new_columns_without_losing_rows(tmp_path):
     path = tmp_path / "f.csv"
-    old_cols = sf.FEATURE_COLUMNS[:-2]
+    old_cols = sf.FEATURE_COLUMNS[:-4]
     path.write_text(";".join(old_cols) + "\n" + ";".join(["2026-11-27", "OLD"] + ["1"] * (len(old_cols) - 2)) + "\n", encoding="utf-8-sig")
     data = {"A": weekly(n=80)}
     feats = sf.build_features([(last_date(data["A"]), "A")], data, weekly(n=80, spike_last=False), {"A": "Energy"})
@@ -213,3 +213,30 @@ def test_old_rows_without_sector_get_it_filled_and_counted(tmp_path):
     assert rows["CCC"]["sector_signals_week"] == "1"
     assert sf.fill_missing_sectors({"AAA": "Utilities"}, path) == 0          # filled rows are never overwritten
     assert sf.read_features(path)[0]["sector"] == "Health Care"
+
+
+def test_tradability_and_fee_in_r():
+    assert sf.tradability("BIIB", 301.54, 215.73) == (0, None)             # 1 share risks far more than 15 EUR
+    shares, fee_r = sf.tradability("GEN", 32.27, 20.34)                     # (32.27 - 20.34) / 1.16 = 10.28 EUR per share
+    assert shares == 1 and fee_r == pytest.approx(2 / 10.284, abs=0.001)
+    assert sf.tradability("X.DE", 100.0, 100.0) == (0, None)
+
+
+def test_old_rows_get_shares_and_fee_from_the_journal(tmp_path):
+    path = tmp_path / "f.csv"
+    base = dict(spy_stage2=0, spy_slope_pct=0.1, breadth_pct=50.0, signals_week=2, mansfield_rs=0.1,
+                stop_pct=10.0, high_age_weeks=1, volume_x=1.5)
+    sf.append_features([sf.SignalFeatures(date="2026-12-04", symbol=s, **base) for s in ("GEN", "BIIB")], path)
+    journal = [{"strategy": sf.STRATEGY, "date": "2026-12-04", "symbol": "GEN", "close": "32,27", "stop": "20,34"},
+               {"strategy": sf.STRATEGY, "date": "2026-12-04", "symbol": "BIIB", "close": "301,54", "stop": "215,73"}]
+    for r in sf.read_features(path):                      # simulate rows from before the columns existed
+        assert r["shares"] == "0"
+    rows = sf.read_features(path)
+    for r in rows:
+        r["shares"] = ""
+    sf._rewrite(path, rows)
+    assert sf.fill_missing_tradability(journal, path) == 2
+    got = {r["symbol"]: r for r in sf.read_features(path)}
+    assert got["GEN"]["shares"] == "1" and got["GEN"]["fee_r"] == "0,194"
+    assert got["BIIB"]["shares"] == "0" and got["BIIB"]["fee_r"] == ""
+    assert sf.fill_missing_tradability(journal, path) == 0   # filled rows stay untouched

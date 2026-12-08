@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import csv
 import logging
+import math
 from collections import Counter
 from dataclasses import asdict, dataclass, fields
 from pathlib import Path
@@ -22,6 +23,7 @@ from typing import Mapping, Optional, Sequence
 import numpy as np
 import pandas as pd
 
+from .capital_check import RISK_EUR, fx_for
 from .weekly_scan import mansfield_rs
 from .weinstein_backtest import BREAKOUT_WEEKS, SLOPE_WEEKS, SMA_WEEKS, STOP_WEEKS, VOLUME_WEEKS
 
@@ -59,9 +61,21 @@ class SignalFeatures:
     volume_x: float           # breakout-week volume / average of the previous VOLUME_WEEKS weeks
     sector: str = ""          # today's GICS sector from the index snapshot ("" if unknown); not price-derived
     sector_signals_week: int = 0   # signals of the same sector in the same week (0 = sector unknown)
+    shares: int = 0           # whole shares at RISK_EUR risk (0 = not tradable with the account rules)
+    fee_r: Optional[float] = None   # round-trip order fees in R at that size (empty if shares == 0)
 
 
 FEATURE_COLUMNS = [f.name for f in fields(SignalFeatures)]
+ORDER_FEE_EUR = 1.0       # broker fee per order; a round trip is two orders
+
+
+def tradability(symbol: str, close: float, stop: float) -> tuple[int, Optional[float]]:
+    """Whole shares at RISK_EUR risk and the round-trip fees in R at that size (fixed fees hurt small positions)."""
+    per_share = (close - stop) / fx_for(symbol)
+    shares = int(math.floor(RISK_EUR / per_share)) if per_share > 0 else 0
+    if shares < 1:
+        return 0, None
+    return shares, round(2 * ORDER_FEE_EUR / (shares * per_share), 3)
 
 
 def stage2_series(w: pd.DataFrame) -> pd.Series:
@@ -110,13 +124,14 @@ def signal_features(w: pd.DataFrame, spy: pd.DataFrame, symbol: str, date: str, 
     age = int(np.argmax(prior_high[::-1])) + 1          # latest occurrence of the 26-week high, 1 = previous week
     vol_avg = float(w["Volume"].iloc[i - VOLUME_WEEKS:i].mean())
     rs = mansfield_rs(w, spy_cut)
+    shares, fee_r = tradability(symbol, close, stop)
     return SignalFeatures(
         date=date, symbol=symbol, spy_stage2=int(market.spy_stage2), spy_slope_pct=market.spy_slope_pct,
         breadth_pct=market.breadth_pct, signals_week=market.signals_week,
         mansfield_rs=None if rs is None else round(rs, 4),
         stop_pct=round((close - stop) / close * 100, 2), high_age_weeks=age,
         volume_x=round(float(w["Volume"].iloc[-1]) / vol_avg, 2) if vol_avg > 0 else 0.0,
-        sector=sector, sector_signals_week=sector_signals_week if sector else 0)
+        sector=sector, sector_signals_week=sector_signals_week if sector else 0, shares=shares, fee_r=fee_r)
 
 
 def build_features(pairs: Sequence[tuple[str, str]], weekly: Mapping[str, pd.DataFrame], spy: pd.DataFrame,
@@ -192,6 +207,15 @@ def append_features(feats: Sequence[SignalFeatures], path: Path = FEATURE_PATH) 
     return len(new)
 
 
+def _rewrite(path: Path, rows: Sequence[Mapping[str, str]]) -> None:
+    tmp = path.with_suffix(".tmp")
+    with open(tmp, "w", newline="", encoding="utf-8-sig") as f:
+        w = csv.DictWriter(f, fieldnames=FEATURE_COLUMNS, delimiter=DELIMITER, extrasaction="ignore", restval="")
+        w.writeheader()
+        w.writerows(rows)
+    tmp.replace(path)
+
+
 def fill_missing_sectors(sectors: Mapping[str, str], path: Path = FEATURE_PATH) -> int:
     """Set the sector of old rows that were written while no index list was available.
 
@@ -206,13 +230,22 @@ def fill_missing_sectors(sectors: Mapping[str, str], path: Path = FEATURE_PATH) 
     counts = Counter((r["date"], r["sector"]) for r in rows if r.get("sector"))
     for r in filled:
         r["sector_signals_week"] = str(counts[(r["date"], r["sector"])])
-    tmp = path.with_suffix(".tmp")
-    with open(tmp, "w", newline="", encoding="utf-8-sig") as f:
-        w = csv.DictWriter(f, fieldnames=FEATURE_COLUMNS, delimiter=DELIMITER, extrasaction="ignore", restval="")
-        w.writeheader()
-        w.writerows(rows)
-    tmp.replace(path)
+    _rewrite(path, rows)
     return len(filled)
+
+
+def fill_missing_tradability(journal_rows: Sequence[Mapping[str, str]], path: Path = FEATURE_PATH) -> int:
+    """Add shares and fee_r to old rows (written before these columns existed), using close and stop from the journal."""
+    prices = {(r["date"], r["symbol"]): (float(str(r["close"]).replace(",", ".")), float(str(r["stop"]).replace(",", ".")))
+              for r in journal_rows if r.get("strategy") == STRATEGY and r.get("close") and r.get("stop")}
+    rows = read_features(path)
+    todo = [r for r in rows if r.get("shares", "") == "" and (r["date"], r["symbol"]) in prices]
+    for r in todo:
+        shares, fee_r = tradability(r["symbol"], *prices[(r["date"], r["symbol"])])
+        r["shares"], r["fee_r"] = str(shares), _cell(fee_r)
+    if todo:
+        _rewrite(path, rows)
+    return len(todo)
 
 
 def load_feature_table(path: Path = FEATURE_PATH) -> pd.DataFrame:
@@ -232,6 +265,7 @@ def update_features(weekly: Mapping[str, pd.DataFrame], spy: pd.DataFrame, journ
     added = append_features(build_features(pairs, weekly, spy, sectors), path) if pairs else 0
     if sectors:
         fill_missing_sectors(sectors, path)
+    fill_missing_tradability(rows, path)
     latest = f"{spy.index[-1]:%Y-%m-%d}"
     current = market_state(weekly, spy, latest, sum(1 for r in rows if r["date"] == latest))
     return current, added
