@@ -198,3 +198,18 @@ def test_taken_but_closed_or_untaken_positions_do_not_block_a_sector():
     skipped = [({"strategy": "weinstein", "symbol": "X", "date": "d", "decision": "verworfen"}, wp.Follow("offen", 1.0, None, 0.1))]
     assert wp.held_sectors(closed, sectors) == set() and wp.held_sectors(skipped, sectors) == set()
     assert wp.held_sectors([({"symbol": "X", "decision": "genommen"}, wp.Follow("wartet"))], sectors) == {"Energy"}
+
+
+def test_old_rows_without_sector_get_it_filled_and_counted(tmp_path):
+    path = tmp_path / "f.csv"
+    base = dict(spy_stage2=0, spy_slope_pct=0.1, breadth_pct=50.0, signals_week=3, mansfield_rs=0.1,
+                stop_pct=10.0, high_age_weeks=1, volume_x=1.5)
+    feats = [sf.SignalFeatures(date="2026-12-04", symbol=s, **base) for s in ("AAA", "BBB", "CCC")]
+    sf.append_features(feats, path)
+    filled = sf.fill_missing_sectors({"AAA": "Health Care", "BBB": "Health Care", "CCC": "Energy"}, path)
+    rows = {r["symbol"]: r for r in sf.read_features(path)}
+    assert filled == 3
+    assert rows["AAA"]["sector"] == "Health Care" and rows["AAA"]["sector_signals_week"] == "2"
+    assert rows["CCC"]["sector_signals_week"] == "1"
+    assert sf.fill_missing_sectors({"AAA": "Utilities"}, path) == 0          # filled rows are never overwritten
+    assert sf.read_features(path)[0]["sector"] == "Health Care"

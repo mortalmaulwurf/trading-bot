@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import csv
 import logging
+from collections import Counter
 from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 from typing import Mapping, Optional, Sequence
@@ -191,6 +192,29 @@ def append_features(feats: Sequence[SignalFeatures], path: Path = FEATURE_PATH) 
     return len(new)
 
 
+def fill_missing_sectors(sectors: Mapping[str, str], path: Path = FEATURE_PATH) -> int:
+    """Set the sector of old rows that were written while no index list was available.
+
+    Returns the number of rows filled. The per-week sector count is recalculated from the rows of the file.
+    """
+    rows = read_features(path)
+    filled = [r for r in rows if not r.get("sector") and sectors.get(r["symbol"])]
+    if not filled:
+        return 0
+    for r in filled:
+        r["sector"] = sectors[r["symbol"]]
+    counts = Counter((r["date"], r["sector"]) for r in rows if r.get("sector"))
+    for r in filled:
+        r["sector_signals_week"] = str(counts[(r["date"], r["sector"])])
+    tmp = path.with_suffix(".tmp")
+    with open(tmp, "w", newline="", encoding="utf-8-sig") as f:
+        w = csv.DictWriter(f, fieldnames=FEATURE_COLUMNS, delimiter=DELIMITER, extrasaction="ignore", restval="")
+        w.writeheader()
+        w.writerows(rows)
+    tmp.replace(path)
+    return len(filled)
+
+
 def load_feature_table(path: Path = FEATURE_PATH) -> pd.DataFrame:
     """Features as a DataFrame for analysis (numbers parsed)."""
     return pd.read_csv(path, sep=DELIMITER, decimal=",", encoding="utf-8-sig")
@@ -206,6 +230,8 @@ def update_features(weekly: Mapping[str, pd.DataFrame], spy: pd.DataFrame, journ
     have = {(r["date"], r["symbol"]) for r in read_features(path)}
     pairs = sorted({(r["date"], r["symbol"]) for r in rows} - have)
     added = append_features(build_features(pairs, weekly, spy, sectors), path) if pairs else 0
+    if sectors:
+        fill_missing_sectors(sectors, path)
     latest = f"{spy.index[-1]:%Y-%m-%d}"
     current = market_state(weekly, spy, latest, sum(1 for r in rows if r["date"] == latest))
     return current, added
