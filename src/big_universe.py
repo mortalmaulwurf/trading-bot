@@ -17,7 +17,8 @@ CACHE = DATA_DIR / "universe_big.json"
 MANUAL = DATA_DIR / "universe_big.txt"
 PAGES = {
     "sp500": ("List_of_S%26P_500_companies", 400),
-    "ndx100": ("Nasdaq-100", 90),
+    # The members table moved off the "Nasdaq-100" article; it now lives on its own list page.
+    "ndx100": ("List_of_NASDAQ-100_companies", 90),
 }
 SYMBOL_OK = re.compile(r"^[A-Z0-9]{1,6}([.\-][A-Z0-9]{1,2})?$")
 

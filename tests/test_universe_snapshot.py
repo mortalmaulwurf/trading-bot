@@ -93,3 +93,11 @@ def test_scan_gap_and_message_lines():
     assert us.message_lines(us.SnapshotResult({"A": "x"}), ["A"]) == []
     many = us.message_lines(us.SnapshotResult({f"M{i}": "" for i in range(12)}), [])
     assert "(+4)" in many[0]
+
+
+def test_index_pages_point_at_member_lists() -> None:
+    from src import big_universe as bu
+
+    # "Nasdaq-100" article no longer holds the members table (0 symbols parsed on the NAS).
+    assert bu.PAGES["ndx100"][0] == "List_of_NASDAQ-100_companies"
+    assert bu.PAGES["sp500"][0] == "List_of_S%26P_500_companies"
