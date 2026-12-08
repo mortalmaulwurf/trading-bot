@@ -15,6 +15,7 @@ from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
 from . import dip_scan as dip
+from . import signal_features as sf
 from .check import SYMBOL_RE, CheckError, check_symbol
 from .dashboard_data import SNAPSHOT_PATH
 
@@ -23,6 +24,8 @@ STATIC = Path(__file__).resolve().parent / "static"
 app = FastAPI(title="Trading-Bot Dashboard", docs_url=None, redoc_url=None, openapi_url=None)
 app.state.snapshot_path = SNAPSHOT_PATH
 app.state.journal_path = dip.JOURNAL_PATH
+app.state.features_path = sf.FEATURE_PATH
+app.state.market_path = sf.MARKET_PATH
 
 
 @app.middleware("http")
@@ -52,6 +55,36 @@ def index() -> FileResponse:
 @app.get("/app.js")
 def script() -> FileResponse:
     return FileResponse(STATIC / "app.js", media_type="text/javascript")
+
+
+@app.get("/weinstein")
+def weinstein_page() -> FileResponse:
+    return FileResponse(STATIC / "weinstein.html")
+
+
+@app.get("/weinstein.js")
+def weinstein_script() -> FileResponse:
+    return FileResponse(STATIC / "weinstein.js", media_type="text/javascript")
+
+
+def _read_market(path: Path) -> list[dict[str, str]]:
+    if not path.exists():
+        return []
+    import csv
+
+    with open(path, newline="", encoding="utf-8-sig") as f:
+        return list(csv.DictReader(f, delimiter=sf.DELIMITER))
+
+
+@app.get("/api/weinstein")
+def weinstein() -> dict[str, Any]:
+    """Market breadth history, the funnel of the latest week and that week's signals (ledger features)."""
+    market = _read_market(app.state.market_path)
+    features = sf.read_features(app.state.features_path)
+    latest = market[-1] if market else None
+    signals = [r for r in features if latest and r["date"] == latest["date"]]
+    tradable = sum(1 for r in signals if r.get("shares", "") not in ("", "0"))
+    return {"market": market, "latest": latest, "signals": signals, "tradable": tradable}
 
 
 @app.get("/api/snapshot")

@@ -32,6 +32,9 @@ logger = logging.getLogger(__name__)
 MARKET_SYMBOL = "SPY"
 STRATEGY = "weinstein"
 FEATURE_PATH = Path(__file__).resolve().parent.parent / "data" / "weinstein_features.csv"
+MARKET_PATH = Path(__file__).resolve().parent.parent / "data" / "weinstein_market.csv"
+MARKET_COLUMNS = ["date", "spy_stage2", "spy_slope_pct", "breadth_pct", "breadth_n", "stage2_n", "signals_week"]
+HISTORY_WEEKS = 104
 DELIMITER = ";"
 
 
@@ -269,6 +272,35 @@ def update_features(weekly: Mapping[str, pd.DataFrame], spy: pd.DataFrame, journ
     latest = f"{spy.index[-1]:%Y-%m-%d}"
     current = market_state(weekly, spy, latest, sum(1 for r in rows if r["date"] == latest))
     return current, added
+
+
+def market_history(weekly: Mapping[str, pd.DataFrame], spy: pd.DataFrame, journal_rows: Sequence[Mapping[str, str]],
+                   weeks: int = HISTORY_WEEKS) -> list[MarketState]:
+    """Market state for each of the last `weeks` completed weeks (causal, so it can be rebuilt at any time)."""
+    stage2 = {s: stage2_series(w) for s, w in weekly.items()}
+    counts = Counter(r["date"] for r in journal_rows if r.get("strategy") == STRATEGY)
+    out: list[MarketState] = []
+    for ts in spy.index[-weeks:]:
+        date = f"{ts:%Y-%m-%d}"
+        state = market_state(weekly, spy, date, counts.get(date, 0), stage2)
+        if state is not None:
+            out.append(state)
+    return out
+
+
+def write_market_history(states: Sequence[MarketState], path: Path = MARKET_PATH) -> int:
+    """Rewrite the weekly market table used by the dashboard (small file, always complete)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    with open(tmp, "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=MARKET_COLUMNS, delimiter=DELIMITER)
+        w.writeheader()
+        for m in states:
+            w.writerow({"date": m.date, "spy_stage2": int(m.spy_stage2), "spy_slope_pct": _cell(round(m.spy_slope_pct, 2)),
+                        "breadth_pct": _cell(round(m.breadth_pct, 1)), "breadth_n": m.breadth_n,
+                        "stage2_n": round(m.breadth_pct / 100 * m.breadth_n), "signals_week": m.signals_week})
+    tmp.replace(path)
+    return len(states)
 
 
 def format_market_line(m: MarketState) -> str:

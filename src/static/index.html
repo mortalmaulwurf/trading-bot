@@ -18,6 +18,7 @@ header b{font-size:16px;letter-spacing:.02em}
 nav.tabs{display:flex;gap:6px}
 nav.tabs button,.seg button{height:36px;padding:0 14px;border-radius:9px;border:1px solid var(--ln);background:transparent;cursor:pointer}
 nav.tabs button[aria-selected=true],.seg button[aria-pressed=true]{border-color:var(--ac);background:rgba(61,220,151,.12);color:var(--ac)}
+nav.tabs a.tablink{display:inline-flex;align-items:center;height:36px;padding:0 14px;border-radius:9px;border:1px solid var(--ln);color:var(--tx);text-decoration:none}
 .status{display:flex;gap:14px;color:var(--mu);font-size:13px;align-items:center}
 .dot{width:8px;height:8px;border-radius:4px;background:var(--ac);display:inline-block;margin-right:6px}
 .dot.warn{background:#F5B84B}
@@ -132,6 +133,7 @@ svg .hit{cursor:help}
  <nav class="tabs" role="tablist">
   <button role="tab" aria-selected="true" data-view="today">Heute</button>
   <button role="tab" aria-selected="false" data-view="journal">Journal</button>
+  <a class="tablink" href="/weinstein">Weinstein</a>
  </nav>
  <form class="srch" id="q" role="search"><input id="q-in" type="search" placeholder="Aktie prüfen: SAP.DE, TSLA" maxlength="20" autocomplete="off" autocapitalize="characters" aria-label="Kürzel eingeben"><button type="submit" id="q-go">Prüfen</button></form>
  <div class="status"><span id="run"><span class="dot"></span>–</span><span class="long">Keine Anlageberatung</span></div>

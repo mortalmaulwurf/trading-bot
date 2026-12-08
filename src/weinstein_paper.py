@@ -146,7 +146,10 @@ def format_message(signals: list[WSignal], tracked: list[tuple[dict[str, str], F
     lines = [f"*Weinstein Paper-Tracking {today:%d.%m.%Y}*", ""]
     head = ([sf.format_market_line(market)] if market is not None else []) + list(extra_lines)
     if head:
-        lines += head + [""]
+        lines += head
+        if market is not None:
+            lines.append("(Breite = Aktien im Aufwärtstrend. Ein Signal ist nur ein frischer Ausbruch dieser Woche, daher viel weniger.)")
+        lines.append("")
     if signals:
         lines.append(f"Neue Signale ({len(signals)}), Einstieg zur Montagseröffnung, nur Beobachtung:")
         for s in signals[:15]:
@@ -207,6 +210,12 @@ def run_paper(today: Optional[dt.date] = None) -> int:
             logger.info("Signal-Merkmale: %d neue Zeilen", n_feat)
     except Exception:
         logger.exception("Signal-Merkmale fehlgeschlagen")
+    try:  # weekly market table for the dashboard chart
+        if spy_daily is not None:
+            n_hist = sf.write_market_history(sf.market_history(weekly, completed_weekly(spy_daily, today), journal))
+            logger.info("Markt-Verlauf: %d Wochen", n_hist)
+    except Exception:
+        logger.exception("Markt-Verlauf fehlgeschlagen")
     tracked = tracking(weekly, journal)
     message = format_message(signals, tracked, today, market, sectors, universe_lines)
     print(message)
