@@ -1,0 +1,431 @@
+"use strict";
+
+const $ = (selector) => document.querySelector(selector);
+const escapeText = (text) =>
+  String(text)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+const paths = {
+  grid: "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
+  map: "M3 3h7v18H3z M14 3h7v8h-7z M14 15h7v6h-7z",
+  bell: "M5 10a7 7 0 0 1 14 0c0 6 2 6 2 7H3c0-1 2-1 2-7 M10 20q2 3 4 0",
+  book: "M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14",
+  x: "M6 6l12 12M18 6 6 18",
+  search: "M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0 M15 15l6 6",
+  up: "M3 17l6-6 4 4 8-9M14 6h7v7",
+  no: "M5 12h14",
+  filter:
+    "M3 7h3m5 0h10M3 17h10m5 0h3 M6 7a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0 M13 17a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0",
+  candles: "M6 2v5m0 9v5M3 7h6v9H3z M17 3v2m0 8v7M14 5h6v8h-6z",
+  line: "M3 19V4m0 15h18M6 14l4-5 4 2 6-7",
+  info: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M12 11v5m0-9v.4",
+  scale: "M12 3v17M7 21h10M3 6h18 M6 6l-4 9q4 5 8 0L6 6M2 15h8M18 6l-4 9q4 5 8 0l-4-9M14 15h8",
+  clock: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M12 6v6l4 2",
+  Konsum: "M4 8h16l1 13H3zM8 10V7a4 4 0 0 1 8 0v3",
+  Technologie: "M5 5h14v14H5z M9 9h6v6H9z M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3M19 9h3m-3 6h3",
+  Gesundheit: "M9 3h6v6h6v6h-6v6H9v-6H3V9h6z",
+  Finanzen: "M2 9l10-6 10 6zM5 12v6m5-6v6m4-6v6m5-6v6M2 21h20",
+  Energie: "M14 2 4 14h7l-1 8 10-12h-7z",
+  Industrie: "M3 21V4h4l1 9 6-5v5l7-5v13z M7 17h1m4 0h1m4 0h1",
+  Basiskonsum: "M2 4h3l3 12h11l3-9H6M10 20a1 1 0 1 1-2 0 1 1 0 1 1 2 0m10 0a1 1 0 1 1-2 0 1 1 0 1 1 2 0",
+  Kommunikation: "M4 4h16v13H9l-5 4zM8 9h8m-8 4h5",
+  Versorger: "M8 3v6m8-6v6M5 9h14v3a7 7 0 0 1-14 0zM12 19v3",
+  Immobilien: "M3 21h18M5 21V3h10v18m0-12h5v12M9 7h2m-2 4h2m-2 4h2",
+  Grundstoffe: "M12 2 3 7l9 5 9-5z M3 7v10l9 5 9-5V7M12 12v10",
+};
+const icon = (name, size = 18) =>
+  `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[name] || paths.grid}"/></svg>`;
+const sectors = [
+  "Konsum",
+  "Technologie",
+  "Gesundheit",
+  "Finanzen",
+  "Energie",
+  "Industrie",
+  "Basiskonsum",
+  "Kommunikation",
+  "Versorger",
+  "Immobilien",
+  "Grundstoffe",
+];
+const palette = [
+  "#b89aff",
+  "#72aaff",
+  "#f77f9d",
+  "#50d6bc",
+  "#ffb456",
+  "#92b6e2",
+  "#bbd578",
+  "#68cede",
+  "#f4cd60",
+  "#c19bff",
+  "#dfa778",
+];
+const badge = (a) =>
+  `<span class="badge" style="--tint:${palette[sectors.indexOf(a.sector)] || "#85bbff"}">${icon(sectors.includes(a.sector) ? a.sector : "grid", 19)}</span>`;
+const terms = {
+  Zone: "Bereich um den VAL, jeweils eine halbe ATR nach oben und unten. Kontakt zählt, wenn das Tagestief die Oberkante erreicht oder unterschreitet und der Schluss mindestens an der Unterkante liegt.",
+  VAL: "Value Area Low. Untere Grenze des Bereichs, in dem rund 70 % des Handelsvolumens liegen.",
+  POC: "Point of Control. Preisstufe mit dem höchsten Handelsvolumen der letzten 120 Tage. Sie dient als Kursziel.",
+  ATR: "Average True Range. Die typische tägliche Schwankung über 14 Handelstage, einschließlich Kurslücken.",
+  CRV: "Chance-Risiko-Verhältnis. 2 zu 1 bedeutet, dass die mögliche Gewinnspanne doppelt so groß ist wie die Verlustspanne bis zum Stopp. Netto sind Gebühren eingerechnet.",
+  Abstand:
+    "Schlusskurs minus Zonenoberkante, geteilt durch den Schlusskurs. Negative Werte liegen unter der Oberkante. Auch ein Tag mit positivem Abstand kann die Zone berührt haben.",
+  Trend:
+    "Der grüne Pfeil erscheint, wenn der Schluss über dem SMA200 liegt und der VAL höher ist als vor 20 Handelstagen. Ein Strich bedeutet, dass mindestens eine Bedingung fehlt.",
+  SMA200: "Einfacher Durchschnitt der letzten 200 Tagesschlusskurse.",
+  "3 Monate": "Kursänderung über 63 Handelstage. Die kleinen Linien zeigen die täglichen Schlusskurse.",
+  Umkehr:
+    "Hammer, bullisches Engulfing oder Key Reversal in der Zone. Ein gelbes Dreieck markiert das Muster. Schließt die Folgekerze über dessen Hoch, markiert ein grünes Dreieck die Bestätigung.",
+  Volumen:
+    "Die Balken zeigen die täglich gehandelten Stückzahlen. Für Alarme vergleichen wir sie mit dem Durchschnitt der letzten 20 Tage.",
+  Modell:
+    "Unbestätigte Beispielrechnung zum letzten Schlusskurs mit Stopp 0,1 ATR unter dem Tagestief. Erst bei Bestätigung gilt das Tief der Umkehrkerze mit ihrer ATR.",
+  "Max. Einstieg":
+    "Höchster rechnerischer Einstieg für ein CRV von 2 zu 1 einschließlich Gebühren. Rundung auf ganze Stücke kann das Netto-CRV verringern.",
+};
+function hint(key, label = key) {
+  return `<button class="hint" data-tip="${terms[key]}" aria-label="${key}. ${terms[key]}">${label}${icon("info", 13)}</button>`;
+}
+const color = (n) => (n == null ? "" : n >= 0 ? "up" : "down");
+const pct = (n) => (n == null ? "–" : (n > 0 ? "+" : "") + price(n) + " %");
+const groups = ["Sector ETFs", "Sector Universe"];
+let disconnected = false;
+let data,
+  active,
+  group = 0,
+  days = 64,
+  line = false,
+  filter = "all",
+  search = "",
+  sort = "",
+  direction = 1;
+let observer;
+const list = (i) => data.assets.filter((a) => a.groups.includes(groups[i]));
+const route = () =>
+  ["sektoren", "alarme"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "uebersicht";
+function overview() {
+  $("#view").innerHTML = `<div class="workspace">
+      <section class="panel table">
+        <div class="toolbar">
+          <div class="switch">${groups.map((g, i) => `<button data-group="${i}" aria-pressed="${group === i}">${g}<b>${list(i).length}</b></button>`).join("")}</div>
+          <div class="tools">
+            <button class="square" id="find" aria-label="Wert suchen" title="Suchen">${icon("search")}</button>
+            <button class="square" id="filters" aria-label="Filter anzeigen" title="Filtern">${icon("filter")}</button>
+          </div>
+        </div>
+        <div class="controls" ${search || filter !== "all" ? "" : "hidden"}>
+          <input type="search" id="query" placeholder="Symbol oder Name" aria-label="Symbol oder Name" value="${escapeText(search)}">
+          <select aria-label="Signale filtern" id="filter"><option value="all">Alle Werte</option><option value="zone">Zonenkontakt</option><option value="trend">Trend erfüllt</option><option value="confirmed">Bestätigt</option></select>
+          <button class="square" id="reset" aria-label="Filter zurücksetzen">${icon("x")}</button>
+        </div>
+        <div class="scroll"><div id="rows"></div></div>
+      </section>
+      <aside id="details"></aside></div>`;
+  $("#filter").value = filter;
+  $("#query").oninput = (e) => {
+    search = e.target.value;
+    rows();
+  };
+  $("#filter").onchange = (e) => {
+    filter = e.target.value;
+    rows();
+  };
+  rows();
+}
+
+function rows() {
+  const visible = list(group).filter(
+    (a) =>
+      (filter === "all" || (filter === "zone" ? a.inside : a[filter])) &&
+      (a.symbol + " " + a.name).toLowerCase().includes(search.toLowerCase().trim()),
+  );
+  if (sort)
+    visible.sort((a, b) => {
+      if (a[sort] == null || b[sort] == null) return Number(a[sort] == null) - Number(b[sort] == null);
+      return direction * (sort === "symbol" ? a.symbol.localeCompare(b.symbol) : a[sort] - b[sort]);
+    });
+  if (!visible.some((a) => a.symbol === active)) active = visible[0]?.symbol;
+  const head = (key, name, tip = "") =>
+    `<span><button data-sort="${key}">${name}${sort === key ? (direction > 0 ? " ↑" : " ↓") : ""}</button>${tip ? hint(tip, "") : ""}</span>`;
+  $("#rows").innerHTML =
+    `<svg class="defs" aria-hidden="true"><defs>${["up", "down"].map((c) => `<linearGradient id="${c}" x1="0" x2="0" y1="0" y2="1"><stop stop-color="var(--${c})" stop-opacity=".24"/><stop offset="1" stop-color="var(--${c})" stop-opacity="0"/></linearGradient>`).join("")}</defs></svg>
+      <div class="row labels">${head("symbol", "Wert")} ${head("price", "Kurs")}<span>Verlauf</span>${head("performance", "3 Mon.", "3 Monate")}${head("distance", "Abstand", "Abstand")}${head("trend", "Trend", "Trend")}</div>
+      ${
+        visible
+          .map(
+            (
+              a,
+            ) => `<button class="row asset" data-symbol="${escapeText(a.symbol)}" aria-pressed="${a.symbol === active}">
+        <span class="identity">${badge(a)}<span><strong>${escapeText(a.symbol)}</strong><small>${escapeText(a.name)}</small></span></span>
+        ${
+          a.price != null
+            ? `<span class="price">${price(a.price)}<small>${a.error ? "Gespeichert" : a.currency}</small></span>
+        ${spark(a)}<span class="${color(a.performance)}">${pct(a.performance)}</span>
+        <span class="distance">${pct(a.distance)}${a.inside ? '<small class="contact">Zone berührt</small>' : ""}</span>
+        <span class="trend ${a.trend ? "positive" : ""}" aria-label="${a.trend == null ? "Zu wenig Daten" : a.trend ? "Trend erfüllt" : "Trend nicht erfüllt"}">${a.trend == null ? "?" : icon(a.trend ? "up" : "no", 17)}</span>`
+            : `<span class="unavailable">${a.error ? "Kurs nicht verfügbar" : "Lade Tageskurse …"}</span>`
+        }
+      </button>`,
+          )
+          .join("") || '<p class="empty">Keine passenden Werte. Ändere die Suche oder den Filter.</p>'
+      }`;
+  detail();
+}
+
+function detail() {
+  observer?.disconnect();
+  const a = data.assets.find((x) => x.symbol === active);
+  const el = $("#details");
+  if (!a) {
+    el.innerHTML = "";
+    return;
+  }
+  if (!a.bars) {
+    el.innerHTML = `<section class="panel empty">${a.error ? "Kein Kurs verfügbar. Nächster Versuch beim stündlichen Abruf." : "Tageskurse werden geladen …"}</section>`;
+    return;
+  }
+  const z = a.zone;
+  const status = a.confirmed
+    ? "Bestätigt"
+    : a.pattern
+      ? "Umkehrkerze"
+      : a.inside
+        ? "Zone berührt"
+        : !z
+          ? "Ohne Zone"
+          : a.distance > 0
+            ? "Über der Zone"
+            : "Unter der Zone";
+  el.innerHTML = `<section class="panel chartcard">
+      <div class="section"><div class="identity">${badge(a)}<div><h2>${escapeText(a.symbol)}</h2><small>${escapeText(a.name)} · ${dateLabel(a.day)}</small></div></div>
+      <span class="pill ${a.confirmed ? "success" : a.inside ? "touch" : ""}">${status}</span></div>
+      <div class="quotehead"><div class="current">${price(a.price)} <small>${a.currency}</small></div>
+        <span class="${color(a.performance)}">${pct(a.performance)} <small>3 Mon.</small></span></div>
+      <div class="section controls-chart">
+        <div class="periods">${[
+          [22, "1M"],
+          [64, "3M"],
+          [126, "6M"],
+          [252, "1J"],
+        ]
+          .map(([n, t]) => `<button data-days="${n}" aria-pressed="${n === days}">${t}</button>`)
+          .join("")}</div>
+        <div class="charttypes">${["candles", "line"].map((n, i) => `<button data-chart="${n}" aria-pressed="${Boolean(i) === line}" aria-label="${i ? "Linienchart" : "Kerzenchart"}">${icon(n, 17)}</button>`).join("")}</div>
+      </div>
+      <div id="chart" tabindex="0" aria-label="Tageskurse, mit Pfeiltasten erkunden"></div>
+      <div class="legend">${
+        z
+          ? `<span><i></i>${hint("Zone")} ${price(z.bottom)} – ${price(z.top)}</span>
+        <span><i></i>${hint("POC")} ${price(z.poc)}</span>`
+          : "Zu wenig Daten für ein Volumenprofil"
+      }</div>
+      <div class="facts"><span>${hint("VAL")} ${price(z?.val)}</span><span>${hint("ATR")} ${price(a.atr)}</span><span>${hint("Volumen")} ${price(a.ratio)}×</span></div>
+      ${a.error || a.cached ? `<p class="notice">Gespeicherter Stand vom ${dateLabel(a.day, true)}</p>` : ""}
+      ${a.pattern ? `<p class="notice">${hint("Umkehr")} · ${a.pattern} · ${a.confirmed ? "Bestätigt" : "Bestätigung ausstehend"}</p>` : ""}
+      </section>${risk(a)}`;
+  const elChart = $("#chart");
+  observer = new ResizeObserver(() => drawChart(elChart, a, days, line));
+  observer.observe(elChart);
+}
+
+function risk(a) {
+  const p = a.plan;
+  return `<section class="panel risk">
+      <div class="section"><h3>${icon("scale", 20)}Chance &amp; Risiko</h3><span class="budget">Risiko <strong>15 €</strong></span></div>
+      ${
+        p
+          ? `<div class="planstate">${a.confirmed ? "Umkehr bestätigt" : hint("Modell", "Modellrechnung ohne Bestätigung")}</div>
+      <div class="levels"><span>Stopp<strong class="down">${price(p.stop)}</strong></span><span>Einstieg<strong>${price(p.entry)}</strong></span><span>Ziel · POC<strong class="up">${price(p.target)}</strong></span></div>
+      <div class="bar" aria-label="Verhältnis von Risiko und Chance"><i style="flex:${p.entry - p.stop}"></i><i style="flex:${p.target - p.entry}"></i></div>
+      <div class="metrics"><span>${hint("CRV")}<strong>${price(p.crv)} : 1</strong></span><span>Netto-CRV<strong>${p.net == null ? "–" : price(p.net) + " : 1"}</strong></span><span>Position<strong>${p.qty == null ? "–" : p.qty + " Stück"}</strong></span></div>
+      <div class="fine">${hint("Max. Einstieg")} ${price(p.maximum)} ${a.currency} · inkl. 2 € Gebühren</div>
+      ${p.qty == null ? '<p class="notice">Wechselkurs fehlt. Stückzahl nicht berechenbar.</p>' : p.qty === 0 ? '<p class="notice">Das Budget reicht für kein ganzes Stück.</p>' : !p.ok ? '<p class="notice">Kurs über dem maximalen Einstieg.</p>' : ""}`
+          : `<p class="empty">${a.zone && a.zone.poc <= a.price ? "Das Ziel (POC) liegt nicht über dem Kurs. Keine Long-Position berechenbar." : "Kein gültiger Abstand zwischen Stopp, Einstieg und Ziel."}</p>`
+      }
+    </section>`;
+}
+
+function sectorsView() {
+  $("#view").innerHTML =
+    `<p class="intro">Kursänderung der Sektor-ETFs über 3 Monate. Zwischen −1 % und +1 % gilt der Verlauf als seitwärts.</p>
+    <div class="heat">${list(0)
+      .sort((a, b) => (b.performance ?? -Infinity) - (a.performance ?? -Infinity))
+      .map((a) => {
+        const n = a.performance,
+          flat = Math.abs(n) <= 1;
+        const description =
+          n == null
+            ? "Es fehlen Kursdaten."
+            : flat
+              ? "Der Sektor läuft seitwärts."
+              : n > 0
+                ? "Der Sektor steigt."
+                : "Der Sektor fällt.";
+        return `<button class="panel tile" data-open="${escapeText(a.symbol)}" style="--wash:${flat ? "#8797ad" : n > 0 ? "var(--green)" : "var(--down)"};--amount:${flat ? 9 : Math.min(33, 10 + Math.abs(n) * 1.6)}%">
+          <span class="section"><strong>${escapeText(a.name)}</strong><small>${escapeText(a.symbol)}</small></span>
+          <span class="change ${flat ? "" : color(n)}">${pct(n)}</span>${description}</button>`;
+      })
+      .join("")}</div>`;
+}
+
+function alertsView() {
+  const labels = { local: "Lokal", pending: "Versand ausstehend", history: "Historisch", sent: "Gesendet" };
+  $("#view").innerHTML = `<section class="panel log">
+      <div class="section"><h2>Telegram</h2><span class="pill ${data.telegram ? "success" : ""}">${data.telegram ? "Konfiguriert" : "Inaktiv"}</span></div>
+      <p>${data.telegram ? "Neue Alarme werden an den konfigurierten Chat gesendet." : "Alarme bleiben lokal. Für Telegram hinterlegst du Bot-Token und Chat-ID auf dem NAS."} Die Auswertung erfolgt nach Börsenschluss. Es werden keine Orders platziert.</p>
+      <div class="section"><h3>Letzte Signale</h3><select aria-label="Alarmtyp" id="kind"><option value="">Alle Signale</option><option value="zone">Zone erreicht</option><option value="confirmed">Umkehr bestätigt</option></select></div>
+      <div id="events"></div></section>`;
+  const update = () => {
+    $("#events").innerHTML =
+      data.events
+        .filter((e) => !$("#kind").value || e.kind === $("#kind").value)
+        .map(
+          (e) =>
+            `<button class="event" data-open="${escapeText(e.symbol)}"><span>${escapeText(e.text)}</span><small>${labels[e.status]}</small></button>`,
+        )
+        .join("") || '<p class="empty">Keine passenden Alarme vorhanden.</p>';
+  };
+  $("#kind").onchange = update;
+  update();
+}
+
+function render() {
+  if (!data) return;
+  observer?.disconnect();
+  const page = route();
+  document.querySelectorAll("nav a").forEach((a) => a.classList.toggle("active", a.hash === "#" + page));
+  $("h1").textContent = { uebersicht: "Marktübersicht", sektoren: "Sektor-Heatmap", alarme: "Alarme" }[page];
+  document.title = "Marktradar · " + $("h1").textContent;
+  const latest = data.assets
+    .map((a) => a.day || "")
+    .sort()
+    .at(-1);
+  const errors = data.assets.filter((a) => a.error).length;
+  $("#stamp").innerHTML =
+    `<i class="${data.busy || errors || data.failed ? "waiting" : ""}"></i>${data.busy ? "Kurse werden geladen …" : latest ? "Tageskurse · " + dateLabel(latest, true) : "Keine Tageskurse"}`;
+  $("#foot").textContent = data.updated
+    ? "Letzter Abruf um " +
+      new Date(data.updated).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) +
+      " Uhr"
+    : "";
+  $("#warning").textContent = data.failed
+    ? "Scan fehlgeschlagen. Speicher und Konfiguration prüfen."
+    : errors
+      ? errors + " Werte konnten nicht aktualisiert werden."
+      : "";
+  if (page === "uebersicht") overview();
+  else if (page === "sektoren") sectorsView();
+  else alertsView();
+}
+function reset() {
+  search = "";
+  filter = "all";
+  sort = "";
+}
+document.addEventListener("click", (e) => {
+  const button = e.target.closest("button");
+  if (!button) return;
+  const d = button.dataset;
+  if (d.group !== undefined) {
+    group = +d.group;
+    reset();
+    overview();
+  }
+  if (d.symbol) {
+    active = d.symbol;
+    document
+      .querySelectorAll(".asset")
+      .forEach((b) => b.setAttribute("aria-pressed", b.dataset.symbol === active));
+    detail();
+    if (matchMedia("(max-width: 1000px)").matches) $("#details").scrollIntoView({ block: "start" });
+  }
+  if (d.open) {
+    reset();
+    active = d.open;
+    group = list(0).some((a) => a.symbol === active) ? 0 : 1;
+    location.hash = "uebersicht";
+    window.scrollTo(0, 0);
+  }
+  if (d.sort) {
+    direction = sort === d.sort ? -direction : d.sort === "symbol" ? 1 : -1;
+    sort = d.sort;
+    rows();
+  }
+  if (d.days) {
+    days = +d.days;
+    detail();
+  }
+  if (d.chart) {
+    line = d.chart === "line";
+    detail();
+  }
+  if (button.id === "find" || button.id === "filters") {
+    $(".controls").hidden = false;
+    $(button.id === "find" ? "#query" : "#filter").focus();
+  }
+  if (button.id === "reset") {
+    reset();
+    overview();
+  }
+});
+document
+  .querySelectorAll("[data-icon]")
+  .forEach((b) => b.insertAdjacentHTML("afterbegin", icon(b.dataset.icon)));
+$("dl").innerHTML = Object.entries(terms)
+  .map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`)
+  .join("");
+$("#help").onclick = () => $("#glossary").showModal();
+$("#close").onclick = () => $("#glossary").close();
+function showTip(e) {
+  const target = e.target.closest("[data-tip]");
+  const tip = $("#tip");
+  tip.hidden = !target;
+  if (!target) return;
+  tip.textContent = target.dataset.tip;
+  const r = target.getBoundingClientRect();
+  tip.style.left =
+    Math.max(10, Math.min(innerWidth - tip.offsetWidth - 10, r.left + r.width / 2 - tip.offsetWidth / 2)) +
+    "px";
+  tip.style.top = (r.top > tip.offsetHeight + 12 ? r.top - tip.offsetHeight - 8 : r.bottom + 8) + "px";
+}
+for (const type of ["focusin", "pointerover", "click"]) document.addEventListener(type, showTip);
+for (const type of ["scroll", "focusout", "pointerout", "keydown"])
+  document.addEventListener(
+    type,
+    () => {
+      $("#tip").hidden = true;
+    },
+    true,
+  );
+window.addEventListener("hashchange", () => {
+  render();
+  if (active && matchMedia("(max-width: 1000px)").matches && route() === "uebersicht")
+    $("#details")?.scrollIntoView();
+});
+async function load() {
+  try {
+    const response = await fetch("/api/dashboard", { cache: "no-store" });
+    if (!response.ok) throw Error();
+    const next = await response.json();
+    if (
+      disconnected ||
+      !data ||
+      next.updated !== data.updated ||
+      next.busy ||
+      data.busy ||
+      next.failed !== data.failed
+    ) {
+      disconnected = false;
+      data = next;
+      render();
+    }
+  } catch {
+    $("#warning").textContent = "Verbindung unterbrochen. Der Abruf wird automatisch wiederholt.";
+    disconnected = true;
+  }
+  setTimeout(load, data?.busy ? 2000 : 60000);
+}
+load();

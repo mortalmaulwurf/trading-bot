@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0c1016" />
+    <title>Marktradar · Marktübersicht</title>
+    <link rel="icon" href="/radar.svg" />
+    <link rel="stylesheet" href="/style.css" />
+    <script defer src="/chart.js"></script>
+    <script defer src="/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap top">
+        <a class="brand" href="#uebersicht"><img src="/radar.svg" alt="" width="34" />Marktradar</a>
+        <nav aria-label="Hauptmenü">
+          <a href="#uebersicht" data-icon="grid">Übersicht</a>
+          <a href="#sektoren" data-icon="map">Sektoren</a>
+          <a href="#alarme" data-icon="bell">Alarme</a>
+        </nav>
+        <button id="help" data-icon="book">Glossar</button>
+      </div>
+    </header>
+    <main class="wrap">
+      <div class="heading">
+        <h1>Marktübersicht</h1>
+        <div id="stamp" aria-live="polite">Lade Tageskurse …</div>
+      </div>
+      <div id="warning" role="status"></div>
+      <div id="view"></div>
+      <footer><span>Yahoo Finance · Abgeschlossene Tageskerzen</span><span id="foot"></span></footer>
+    </main>
+    <dialog id="glossary" aria-labelledby="gloss-title">
+      <div class="section">
+        <h2 id="gloss-title">Glossar</h2>
+        <button class="square" id="close" aria-label="Schließen" data-icon="x"></button>
+      </div>
+      <dl></dl>
+    </dialog>
+    <div id="tip" role="tooltip" hidden></div>
+  </body>
+</html>
