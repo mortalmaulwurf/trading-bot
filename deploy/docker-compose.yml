@@ -1,0 +1,21 @@
+# NAS setup: nginx serves the generated dashboard, a small loop rebuilds it and sends zone alerts.
+# Start from the repo root:  docker compose -f deploy/docker-compose.yml up -d
+# Secrets come from .env (TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID); .env is never committed.
+services:
+  web:
+    image: nginx:alpine
+    ports: ["8080:80"]
+    volumes:
+      - ../site/dashboard:/usr/share/nginx/html:ro
+    restart: unless-stopped
+  builder:
+    image: python:3.12-slim
+    working_dir: /app
+    volumes:
+      - ..:/app
+    env_file:
+      - ../.env
+    command: >
+      sh -c "pip install --no-cache-dir -q -r requirements.txt &&
+             while true; do python -m src.dashboard.build; sleep 3600; done"
+    restart: unless-stopped
