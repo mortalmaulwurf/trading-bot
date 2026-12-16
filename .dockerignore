@@ -1,0 +1,13 @@
+**
+!requirements*.txt
+!src/
+!src/__init__.py
+!src/data_fetcher.py
+!dashboard/
+!dashboard/*.py
+!dashboard/static/
+!dashboard/static/*
+!config/
+!config/dashboard.yaml
+**/__pycache__
+**/.env*

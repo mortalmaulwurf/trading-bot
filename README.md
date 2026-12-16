@@ -9,7 +9,134 @@ Treffern und ein Report zum gemeinsamen Vertiefen der Analyse.
 Analysen, Benachrichtigungen und informative Positionsgrößen-Vorschläge zur
 Diskussion.
 
-## Wie es funktioniert
+## Marktradar auf der Synology NAS
+
+Das deutschsprachige Dashboard läuft eigenständig mit Python 3.12, FastAPI und
+lokalem HTML, CSS und JavaScript. Der bisherige Scanner und seine Konfiguration
+bleiben unverändert. Kein TradingView, kein Frontend-Build und keine Orderfunktion.
+
+### Installation mit Container Manager
+
+1. Auf dem Rechner mit dem lokalen Branch `feature/nas-dashboard` im Projektordner
+   ein Paket erzeugen. Das Archiv enthält nur die benötigten Projektdateien.
+
+   ```bash
+   git archive --format=zip -o ../marktradar.zip HEAD \
+     Dockerfile compose.yaml .dockerignore requirements.txt requirements-dashboard.txt \
+     dashboard config/dashboard.yaml src/__init__.py src/data_fetcher.py README.md
+   ```
+
+2. In DSM den **Container Manager** installieren. Das ZIP zum Beispiel unter
+   `/volume1/docker/marktradar` entpacken. Die Datei `compose.yaml` liegt direkt in
+   diesem Ordner. Das NAS braucht ausgehenden HTTPS-Zugriff zum Image- und Paketabruf,
+   zu Yahoo Finance und gegebenenfalls Telegram.
+3. In `config/dashboard.yaml` die **Beispiellisten** ersetzen oder ergänzen.
+   Die Originalexporte lagen nicht vor. Enthalten sind elf US-Sektor-ETFs und
+   23 Aktien mit echten Marktdaten. Pro Zeile stehen Yahoo-Symbol, Anzeigename
+   und Sektor, etwa `- [XLK, Technologie, Technologie]`. Für die Heatmap je Sektor
+   einen Referenz-ETF unter `Sector ETFs` eintragen. Im zweiten Abschnitt
+   `Sector Universe` stehen die Einzeltitel. Doppelte Symbole werden einmal geladen.
+   Aktuell werden US-Aktien und US-ETFs in USD mit regulärem US-Börsenschluss unterstützt.
+   Die eingebundene YAML-Datei muss für UID 10001 lesbar sein. Sie enthält keine Secrets.
+4. Optional im Projektordner eine nur für den Betreiber lesbare `.env` anlegen.
+   Compose übergibt die folgenden Variablen an den Container. Für rein lokale
+   Alarme beide Telegram-Felder leer lassen. Den Bot zuvor im gewünschten Chat starten.
+
+   ```dotenv
+   TELEGRAM_BOT_TOKEN=
+   TELEGRAM_CHAT_ID=
+   DASHBOARD_BIND=127.0.0.1
+   ```
+
+   Keine Zugangsdaten in YAML, Git, Screenshots oder Diagnoseausgaben kopieren.
+   `.env` ist von Git und dem Docker-Build ausgeschlossen. Die API liefert nur den
+   Konfigurationsstatus. Der Telegram-Client protokolliert weder URL noch Antwort.
+5. In **Container Manager → Projekt → Erstellen** den Ordner auswählen und die
+   vorhandene `compose.yaml` verwenden. Das Projekt erstellen und starten.
+   Alternativ im Projektordner per SSH ausführen.
+
+   ```bash
+   docker compose up -d --build
+   docker compose ps
+   curl -fsS http://127.0.0.1:8090/health
+   ```
+
+6. Standardmäßig ist Port 8090 nur auf dem NAS selbst erreichbar. Unter
+   **Systemsteuerung → Anmeldeportal → Erweitert → Reverse Proxy** eine interne
+   HTTPS-Adresse auf `http://127.0.0.1:8090` weiterleiten. Die App hat keine eigene
+   Anmeldung. Den Zugriff per Firewall auf das eigene LAN oder VPN begrenzen.
+   Für direkten LAN-Zugriff alternativ `DASHBOARD_BIND` auf die feste LAN-IP des
+   NAS setzen, den Container neu erstellen und `http://NAS-IP:8090` öffnen.
+   Keine Portfreigabe ins Internet einrichten.
+
+Die Übersicht lädt beim ersten Start schrittweise. Nach Listenänderungen
+`docker compose restart dashboard` ausführen. Nach Änderungen an `.env` den Container
+mit `docker compose up -d --force-recreate` neu erstellen. Für Updates die Projektdateien
+erneuern, eigene Listen und `.env` erhalten und erneut mit `--build` starten.
+Kurse und Alarmhistorie liegen im Docker-Volume `dashboard-data`. Dieses Volume
+beim Sichern einbeziehen. Ein einzelner Container mit einem Uvicorn-Worker genügt.
+
+### Kurse und Signale lesen
+
+- `src/data_fetcher.py` lädt über yfinance 550 Kalendertage OHLCV. Das sind
+  Eröffnung, Hoch, Tief, Schluss und Handelsvolumen. Beim Start und anschließend
+  stündlich erfolgt ein Scan. Die heutige US-Kerze zählt ab 16:15 Uhr New Yorker
+  Zeit, auch an verkürzten Handelstagen. Kurse können verzögert sein.
+  Bei Abruffehlern bleibt der letzte gespeicherte Stand markiert sichtbar.
+- **3 Monate** vergleicht den Schluss mit dem vor 63 Handelstagen. Die Heatmap
+  nutzt die Rendite des jeweiligen Sektor-ETFs. ±1 % einschließlich gilt als
+  seitwärts. Den Wert anklicken, um Tageskerzen und Volumen zu sehen.
+- **Zone Reversal + CRV** in `dashboard/strategy.py` übernimmt den gelieferten
+  Pine-v6-Standardmodus mit VAL als Anker. Jede der letzten 120 Kerzen trägt ihr
+  gesamtes Volumen auf einer von 40 Preisstufen am Preis `(Hoch + Tief + Schluss) / 3`
+  bei. Das unterscheidet sich vom über die Spanne verteilten Profil des alten Scanners.
+  Vom volumenstärksten Preis (POC) wächst die Value Area bis mindestens 70 %.
+  Ihre Unterkante (VAL) bildet die Mitte der Zone von ±0,5 ATR(14).
+  Der Trendpfeil verlangt Schluss über SMA200 und VAL über dem Wert vor 20 Kerzen.
+- **Abstand** ist wie in Pine `100 × (Schluss − Zonenoberkante) / Schluss`.
+  Der Wert kann auch bei Zonenkontakt positiv sein. Kontakt gilt bei Tief auf oder
+  unter der Oberkante und Schluss auf oder über der Unterkante. Der erste solche
+  Tag nach einem Tag ohne Kontakt löst den Zonenalarm aus.
+- **Umkehr** bedeutet Hammer, bullisches Engulfing oder Key Reversal in der Zone.
+  Nur ein Schluss **strikt über dem Hoch** dieser Kerze am nächsten Handelstag
+  bestätigt sie. Eine neue Umkehrkerze ersetzt die vorige. Volumen und Trend
+  sind Zusatzinformationen. Die Alarme werden unabhängig vom CRV ausgelöst.
+- **Chance und Risiko** zeigt vor einer Bestätigung eine markierte Modellrechnung
+  zum letzten Schluss mit Stopp unter dem Tagestief. Bei Bestätigung gilt der
+  Schluss als Einstieg, das Tief der Umkehrkerze minus 0,1 ihrer ATR als Stopp
+  und der aktuelle POC als Ziel. Farbige Boxen zeigen gültige bestätigte Setups
+  über 15 Kerzen. Die gelbe Linie in der Box markiert den maximalen Einstieg
+  für ein rechnerisches Mindest-CRV von 2. Die Stückzahl wird abgerundet.
+  Von 15 € Risiko bleiben nach 2 € Gebühren 13 €. Der USD-Abstand zum Stopp wird
+  per `EURUSD=X` vom Kurstag in Euro umgerechnet. Fehlt der Kurs, bleibt die
+  Stückzahl offen. Kurslücken und Ausführungskosten können den Verlust erhöhen.
+- **Telegram** meldet Zoneneintritt und Bestätigung mit Stückvolumen und Verhältnis
+  zum 20-Tage-Mittel. Beim ersten Scan wird nur die jüngste Kerze gemeldet.
+  Ältere Signale erscheinen als historisch. Später werden verpasste Handelstage im
+  verfügbaren Zeitraum nachgeholt. SQLite speichert je Symbol, Datum und Alarmtyp
+  einen Eintrag. Fehlgeschlagene Sendungen werden beim nächsten Scan erneut versucht.
+  Nach unklarer Netzantwort kann Telegram eine Meldung doppelt erhalten.
+  Ohne Zugangsdaten bleiben neue Meldungen lokal. Die Ansicht zeigt die letzten 100.
+
+### Lokal entwickeln und testen
+
+Im vollständigen Checkout mit Python 3.12 ausführen. Für lokale Tests ohne Versand
+die Telegram-Variablen im Prozess leer lassen. Die Python-App liest sie aus der
+Prozessumgebung. Die automatische Übergabe aus `.env` übernimmt nur Compose.
+
+```bash
+python3.12 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements-dashboard.txt
+python -m unittest discover -s tests
+python -m uvicorn dashboard.app:app --host 127.0.0.1 --port 8090 --no-access-log
+```
+
+Unter `http://127.0.0.1:8090` öffnen. Lokal liegt die SQLite-Datei in
+`.dashboard/`. Die Tests unter `tests/test_dashboard_*.py` nutzen feste Kerzen
+und simulieren den Telegram-Versand.
+
+## Wie der bisherige Scanner funktioniert
 
 1. Für jeden Ticker der Watchlist werden Daily-Kursdaten (Standard: 6 Monate)
    und 1h-Intraday-Daten (Standard: 60 Tage, zusätzlich zu 4h resampled)
