@@ -98,3 +98,31 @@ class StrategyTests(unittest.TestCase):
         self.assertEqual(data["distance"], (104 - data["zone"]["top"]) / 104 * 100)
         self.assertFalse(data["trend"])
         self.assertIsNone(data["plan"])  # POC unter dem Einstieg
+
+    def test_confirmed_plan_uses_signal_low_and_signal_atr(self):
+        # Zwei Preiscluster, POC oben und VAL am unteren Cluster.
+        rows = (
+            [[109, 111, 107, 109, 600]] * 140
+            + [[100, 102, 98, 100, 400]] * 60
+            + [
+                [104, 106, 101, 102, 300],
+                [101, 103, 98, 102, 200],
+                [103, 108, 102, 104, 500],
+            ]
+        )
+        frame = pd.DataFrame(
+            rows,
+            columns=["Open", "High", "Low", "Close", "Volume"],
+            index=pd.bdate_range("2025-01-01", periods=len(rows)),
+        )
+        before, _ = analyze(frame.iloc[:-1], {})
+        day = frame.index[-1].date().isoformat()
+        data, events = analyze(frame, {day: 0.91})
+        self.assertTrue(data["confirmed"])
+        self.assertAlmostEqual(data["plan"]["stop"], 98 - before["atr"] * 0.1)
+        self.assertEqual(data["plan"]["target"], data["zone"]["poc"])
+        self.assertEqual(data["plan"]["entry"], 104)
+        self.assertEqual(data["plan"]["qty"], 2)
+        self.assertEqual(
+            [event["kind"] for event in events[-2:]], ["zone", "confirmed"]
+        )

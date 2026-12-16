@@ -124,16 +124,16 @@ def trade(entry, stop, target, eur_per_unit):
                 qty * risk * eur_per_unit + FEES
             )
     maximum = (target + factor * stop) / (1 + factor)
-    return dict(
-        entry=entry,
-        stop=stop,
-        target=target,
-        maximum=maximum,
-        crv=(target - entry) / risk,
-        qty=qty,
-        net=net,
-        ok=bool(qty and entry <= maximum),
-    )
+    return {
+        "entry": entry,
+        "stop": stop,
+        "target": target,
+        "maximum": maximum,
+        "crv": (target - entry) / risk,
+        "qty": qty,
+        "net": net,
+        "ok": bool(qty and entry <= maximum),
+    }
 
 
 def analyze(frame: pd.DataFrame, rates: dict[str, float]):
@@ -156,7 +156,7 @@ def analyze(frame: pd.DataFrame, rates: dict[str, float]):
     profiles = [None] * len(candles)
     pending = None
     inside = False
-    events, bars = [], []
+    events, bars, boxes = [], [], []
     for i, (c, atr) in enumerate(zip(candles, atr14(candles))):
         if i >= LENGTH:
             window = slice(i - LENGTH + 1, i + 1)
@@ -174,15 +174,20 @@ def analyze(frame: pd.DataFrame, rates: dict[str, float]):
         ):
             if active:
                 events.append(
-                    dict(
-                        day=c.day,
-                        kind=kind,
-                        close=c.close,
-                        volume=c.volume,
-                        ratio=ratio,
-                        pattern=confirmed.name if kind == "confirmed" else None,
-                    )
+                    {
+                        "day": c.day,
+                        "kind": kind,
+                        "close": c.close,
+                        "volume": c.volume,
+                        "ratio": ratio,
+                        "pattern": confirmed.name if kind == "confirmed" else None,
+                    }
                 )
+        if confirmed and levels and i >= len(candles) - 252:
+            stop = confirmed.candle.low - 0.1 * confirmed.atr
+            plan = trade(c.close, stop, levels.poc, rates.get(c.day))
+            if plan:
+                boxes.append({"day": c.day, **plan})
         bars.append(
             [
                 c.day,
@@ -206,32 +211,33 @@ def analyze(frame: pd.DataFrame, rates: dict[str, float]):
     performance = (
         (c.close / candles[-64].close - 1) * 100 if len(candles) >= 64 else None
     )
-    result = dict(
-        day=c.day,
-        price=c.close,
-        bars=bars[-252:],
-        performance=performance,
-        trend=trend,
-        sma=sma,
-        inside=inside,
-        ratio=ratio,
-        confirmed=bool(confirmed),
-        pattern=(confirmed or pending).name if confirmed or pending else None,
-        plan=None,
-        distance=None,
-        zone=None,
-        atr=atr,
-    )
+    result = {
+        "day": c.day,
+        "price": c.close,
+        "bars": bars[-252:],
+        "boxes": boxes,
+        "performance": performance,
+        "trend": trend,
+        "sma": sma,
+        "inside": inside,
+        "ratio": ratio,
+        "confirmed": bool(confirmed),
+        "pattern": (confirmed or pending).name if confirmed or pending else None,
+        "plan": None,
+        "distance": None,
+        "zone": None,
+        "atr": atr,
+    }
     if levels:
         top = levels.val + atr * 0.5
         result.update(
-            zone=dict(
-                top=top,
-                bottom=levels.val - atr * 0.5,
-                val=levels.val,
-                poc=levels.poc,
-                vah=levels.vah,
-            ),
+            zone={
+                "top": top,
+                "bottom": levels.val - atr * 0.5,
+                "val": levels.val,
+                "poc": levels.poc,
+                "vah": levels.vah,
+            },
             distance=(c.close - top) / c.close * 100,
         )
         # Vor einer Bestätigung nur eine explizit gekennzeichnete Modellrechnung.
