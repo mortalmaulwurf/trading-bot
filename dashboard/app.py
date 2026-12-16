@@ -43,8 +43,8 @@ class Scanner:
         with closing(sqlite3.connect(self.path)) as db:
             for symbol, asset in self.assets.items():
                 try:
-                    frame = completed(fetch_daily(symbol, 550), now)
-                    data, events = analyze(frame, rates)
+                    frame = completed(fetch_daily(symbol, 550), now, asset["currency"])
+                    data, events = analyze(frame, rates, asset["currency"])
                     alerts.record(db, asset, data, events)
                     self.quotes[symbol] = data
                 except sqlite3.Error:

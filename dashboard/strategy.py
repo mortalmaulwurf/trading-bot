@@ -136,7 +136,7 @@ def trade(entry, stop, target, eur_per_unit):
     }
 
 
-def analyze(frame: pd.DataFrame, rates: dict[str, float]):
+def analyze(frame: pd.DataFrame, rates: dict[str, float], currency="USD"):
     candles = [
         Candle(t.date().isoformat(), *map(float, row))
         for t, *row in frame[["Open", "High", "Low", "Close", "Volume"]].itertuples(
@@ -185,7 +185,12 @@ def analyze(frame: pd.DataFrame, rates: dict[str, float]):
                 )
         if confirmed and levels and i >= len(candles) - 252:
             stop = confirmed.candle.low - 0.1 * confirmed.atr
-            plan = trade(c.close, stop, levels.poc, rates.get(c.day))
+            plan = trade(
+                c.close,
+                stop,
+                levels.poc,
+                1.0 if currency == "EUR" else rates.get(c.day),
+            )
             if plan:
                 boxes.append({"day": c.day, **plan})
         bars.append(
@@ -243,5 +248,7 @@ def analyze(frame: pd.DataFrame, rates: dict[str, float]):
         # Vor einer Bestätigung nur eine explizit gekennzeichnete Modellrechnung.
         signal = confirmed or pending
         stop = (signal.candle.low - 0.1 * signal.atr) if signal else (c.low - 0.1 * atr)
-        result["plan"] = trade(c.close, stop, levels.poc, rates.get(c.day))
+        result["plan"] = trade(
+            c.close, stop, levels.poc, 1.0 if currency == "EUR" else rates.get(c.day)
+        )
     return result, events

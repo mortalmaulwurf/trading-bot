@@ -126,3 +126,26 @@ class StrategyTests(unittest.TestCase):
         self.assertEqual(
             [event["kind"] for event in events[-2:]], ["zone", "confirmed"]
         )
+
+    def test_euro_positions_do_not_require_or_apply_fx(self):
+        rows = (
+            [[109, 111, 107, 109, 600]] * 140
+            + [[100, 102, 98, 100, 400]] * 60
+            + [
+                [104, 106, 101, 102, 300],
+                [101, 103, 98, 102, 200],
+                [103, 108, 102, 104, 500],
+            ]
+        )
+        frame = pd.DataFrame(
+            rows,
+            columns=["Open", "High", "Low", "Close", "Volume"],
+            index=pd.bdate_range("2025-01-01", periods=len(rows)),
+        )
+        euro, _ = analyze(frame, {}, "EUR")
+        rates = {euro["day"]: 0.65}
+        usd, _ = analyze(frame, rates, "USD")
+        self.assertEqual(euro["plan"]["qty"], 2)
+        self.assertEqual(euro["boxes"][-1]["qty"], 2)
+        self.assertEqual(usd["plan"]["qty"], 3)
+        self.assertEqual(analyze(frame, rates, "EUR")[0]["plan"], euro["plan"])

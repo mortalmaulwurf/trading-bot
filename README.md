@@ -30,13 +30,16 @@ bleiben unverändert. Kein TradingView, kein Frontend-Build und keine Orderfunkt
    `/volume1/docker/marktradar` entpacken. Die Datei `compose.yaml` liegt direkt in
    diesem Ordner. Das NAS braucht ausgehenden HTTPS-Zugriff zum Image- und Paketabruf,
    zu Yahoo Finance und gegebenenfalls Telegram.
-3. In `config/dashboard.yaml` die **Beispiellisten** ersetzen oder ergänzen.
-   Die Originalexporte lagen nicht vor. Enthalten sind elf US-Sektor-ETFs und
-   23 Aktien mit echten Marktdaten. Pro Zeile stehen Yahoo-Symbol, Anzeigename
-   und Sektor, etwa `- [XLK, Technologie, Technologie]`. Für die Heatmap je Sektor
-   einen Referenz-ETF unter `Sector ETFs` eintragen. Im zweiten Abschnitt
-   `Sector Universe` stehen die Einzeltitel. Doppelte Symbole werden einmal geladen.
-   Aktuell werden US-Aktien und US-ETFs in USD mit regulärem US-Börsenschluss unterstützt.
+3. In `config/dashboard.yaml` sind **67 Werte** hinterlegt. SPY dient als
+   Benchmark und bildet den S&P 500 ab. `Sector ETFs` enthält elf US-Sektor-ETFs und
+   `Sector Universe` je fünf Aktien pro Branche, darunter insgesamt 13 Xetra-Werte.
+   Unter `Sektorgruppen` ist jeder ETF genau einmal als offensiv, zyklisch oder
+   defensiv eingeordnet. Diese Einteilung dient als Filter und ändert keine Signale.
+   Pro ETF stehen Symbol und Name, pro Aktie Yahoo-Symbol, Name und Vergleichs-ETF,
+   etwa `[SAP.DE, SAP, XLK]`. Der ETF steht für die Branche. Die Aktie muss kein
+   Bestandteil des ETF sein. Jedes Symbol einmal eintragen. Das Suffix `.DE`
+   kennzeichnet Xetra in EUR, alle übrigen Werte gelten als US-Titel in USD.
+   Beim Wechsel von den alten Beispiellisten die neue YAML-Datei übernehmen.
    Die eingebundene YAML-Datei muss für UID 10001 lesbar sein. Sie enthält keine Secrets.
 4. Optional im Projektordner eine nur für den Betreiber lesbare `.env` anlegen.
    Compose übergibt die folgenden Variablen an den Container. Für rein lokale
@@ -80,12 +83,18 @@ beim Sichern einbeziehen. Ein einzelner Container mit einem Uvicorn-Worker genü
 
 - `src/data_fetcher.py` lädt über yfinance 550 Kalendertage OHLCV. Das sind
   Eröffnung, Hoch, Tief, Schluss und Handelsvolumen. Beim Start und anschließend
-  stündlich erfolgt ein Scan. Die heutige US-Kerze zählt ab 16:15 Uhr New Yorker
-  Zeit, auch an verkürzten Handelstagen. Kurse können verzögert sein.
+  stündlich erfolgt ein Scan. Die heutige Tageskerze zählt für US-Symbole ab 16:15 Uhr
+  in New York und für Xetra ab 17:45 Uhr in Berlin. Diese Zeitgrenzen gelten
+  auch an verkürzten Handelstagen. Kurse können verzögert sein.
   Bei Abruffehlern bleibt der letzte gespeicherte Stand markiert sichtbar.
 - **3 Monate** vergleicht den Schluss mit dem vor 63 Handelstagen. Die Heatmap
   nutzt die Rendite des jeweiligen Sektor-ETFs. ±1 % einschließlich gilt als
-  seitwärts. Den Wert anklicken, um Tageskerzen und Volumen zu sehen.
+  seitwärts. Die Gruppenfilter gelten auch in der Heatmap. Über „Aktien anzeigen“
+  öffnet sich die passende Aktienauswahl zum ETF. SPY erscheint separat in beiden
+  Watchlists. Bei gleichem Schlussdatum zeigt die Detailansicht die Differenz der
+  Kursrenditen in Prozentpunkten. Die 63 Handelstage können wegen abweichender
+  Feiertage an verschiedenen Tagen beginnen. Die Renditen werden in der jeweiligen
+  Handelswährung ausgewiesen, ohne Dividenden und Wechselkurseffekte.
 - **Zone Reversal + CRV** in `dashboard/strategy.py` übernimmt den gelieferten
   Pine-v6-Standardmodus mit VAL als Anker. Jede der letzten 120 Kerzen trägt ihr
   gesamtes Volumen auf einer von 40 Preisstufen am Preis `(Hoch + Tief + Schluss) / 3`
@@ -109,7 +118,8 @@ beim Sichern einbeziehen. Ein einzelner Container mit einem Uvicorn-Worker genü
   für ein rechnerisches Mindest-CRV von 2. Die Stückzahl wird abgerundet.
   Von 15 € Risiko bleiben nach 2 € Gebühren 13 €. Der USD-Abstand zum Stopp wird
   per `EURUSD=X` vom Kurstag in Euro umgerechnet. Fehlt der Kurs, bleibt die
-  Stückzahl offen. Kurslücken und Ausführungskosten können den Verlust erhöhen.
+  Stückzahl für US-Werte offen. Bei Xetra-Werten erfolgt die Berechnung direkt
+  in Euro. Kurslücken und Ausführungskosten können den Verlust erhöhen.
 - **Telegram** meldet Zoneneintritt und Bestätigung mit Stückvolumen und Verhältnis
   zum 20-Tage-Mittel. Beim ersten Scan wird nur die jüngste Kerze gemeldet.
   Ältere Signale erscheinen als historisch. Später werden verpasste Handelstage im

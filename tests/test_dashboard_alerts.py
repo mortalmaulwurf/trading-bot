@@ -101,3 +101,44 @@ class AlertTests(unittest.TestCase):
             {name for asset in watchlists().values() for name in asset["groups"]},
             {"Sector ETFs", "Sector Universe"},
         )
+
+    def test_xetra_and_us_close_at_different_times(self):
+        for day, utc_hour in (("2026-03-10", 16), ("2026-07-14", 15)):
+            frame = pd.DataFrame(
+                {"Close": [10, 20]},
+                index=pd.bdate_range(end=day, periods=2, tz="Europe/Berlin"),
+            )
+            now = datetime.fromisoformat(day).replace(
+                hour=utc_hour, minute=45, tzinfo=UTC
+            )
+            self.assertEqual(len(completed(frame, now.replace(minute=44), "EUR")), 1)
+            self.assertEqual(len(completed(frame, now, "EUR")), 2)
+            self.assertEqual(len(completed(frame, now, "USD")), 1)
+
+    def test_benchmark_and_sector_assignments(self):
+        assets = watchlists()
+        self.assertEqual(len(assets), 67)
+        self.assertEqual([s for s, a in assets.items() if a["benchmark"]], ["SPY"])
+        self.assertEqual(assets["SPY"]["groups"], [])
+        self.assertEqual(sum(a["currency"] == "EUR" for a in assets.values()), 13)
+        self.assertEqual(assets["SAP.DE"]["currency"], "EUR")
+        self.assertEqual(assets["BRK-B"]["currency"], "USD")
+        for style, tickers in {
+            "Offensiv": "XLK XLC XLY",
+            "Zyklisch": "XLE XLF XLI XLB XLRE",
+            "Defensiv": "XLP XLV XLU",
+        }.items():
+            for etf in tickers.split():
+                self.assertEqual(assets[etf]["style"], style)
+                stocks = [
+                    a
+                    for a in assets.values()
+                    if a["etf"] == etf and "Sector Universe" in a["groups"]
+                ]
+                self.assertEqual(len(stocks), 5)
+                self.assertTrue(
+                    all(
+                        a["style"] == style and a["sector"] == assets[etf]["sector"]
+                        for a in stocks
+                    )
+                )

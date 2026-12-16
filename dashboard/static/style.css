@@ -993,3 +993,72 @@ dd {
 .planstate + .levels {
   margin-top: 10px;
 }
+.styles,
+.related,
+.compare {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.styles {
+  margin: 0 0 15px;
+}
+.table .styles {
+  margin-left: 3%;
+}
+.styles button[data-style] {
+  padding: 5px 11px;
+  border-radius: 6px;
+}
+.styles button:hover {
+  color: white;
+}
+.styles [aria-pressed="true"] {
+  color: var(--green);
+  background: #193735;
+}
+.reference {
+  background: #191f29;
+  border-bottom: 1px solid #394251;
+}
+.reference .identity small {
+  color: #edbd70;
+}
+.compare,
+.related {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.compare {
+  margin: -6px 0 14px;
+}
+.compare small {
+  width: 100%;
+  font-size: 11px;
+}
+.related {
+  padding-top: 12px;
+}
+.related button {
+  color: var(--green);
+}
+.tile-style {
+  margin-top: 12px;
+}
+@media (max-width: 550px) {
+  .styles {
+    gap: 2px;
+    font-size: 11px;
+  }
+  .styles button[data-style] {
+    padding: 5px 7px;
+  }
+  .compare {
+    font-size: 11px;
+  }
+  .compare small {
+    font-size: 10px;
+  }
+}

@@ -8,6 +8,8 @@ const escapeText = (text) =>
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
 const paths = {
+  benchmark:
+    "M12 2v3M12 19v3M2 12h3M19 12h3M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
   grid: "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
   map: "M3 3h7v18H3z M14 3h7v8h-7z M14 15h7v6h-7z",
   bell: "M5 10a7 7 0 0 1 14 0c0 6 2 6 2 7H3c0-1 2-1 2-7 M10 20q2 3 4 0",
@@ -23,7 +25,7 @@ const paths = {
   info: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M12 11v5m0-9v.4",
   scale: "M12 3v17M7 21h10M3 6h18 M6 6l-4 9q4 5 8 0L6 6M2 15h8M18 6l-4 9q4 5 8 0l-4-9M14 15h8",
   clock: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M12 6v6l4 2",
-  Konsum: "M4 8h16l1 13H3zM8 10V7a4 4 0 0 1 8 0v3",
+  "Zyklischer Konsum": "M4 8h16l1 13H3zM8 10V7a4 4 0 0 1 8 0v3",
   Technologie: "M5 5h14v14H5z M9 9h6v6H9z M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3M19 9h3m-3 6h3",
   Gesundheit: "M9 3h6v6h6v6h-6v6H9v-6H3V9h6z",
   Finanzen: "M2 9l10-6 10 6zM5 12v6m5-6v6m4-6v6m5-6v6M2 21h20",
@@ -38,7 +40,7 @@ const paths = {
 const icon = (name, size = 18) =>
   `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[name] || paths.grid}"/></svg>`;
 const sectors = [
-  "Konsum",
+  "Zyklischer Konsum",
   "Technologie",
   "Gesundheit",
   "Finanzen",
@@ -64,8 +66,14 @@ const palette = [
   "#dfa778",
 ];
 const badge = (a) =>
-  `<span class="badge" style="--tint:${palette[sectors.indexOf(a.sector)] || "#85bbff"}">${icon(sectors.includes(a.sector) ? a.sector : "grid", 19)}</span>`;
+  a.benchmark
+    ? `<span class="badge" style="--tint:#edbd70">${icon("benchmark", 20)}</span>`
+    : `<span class="badge" style="--tint:${palette[sectors.indexOf(a.sector)] || "#85bbff"}">${icon(sectors.includes(a.sector) ? a.sector : "grid", 19)}</span>`;
 const terms = {
+  Benchmark:
+    "SPY bildet den US-Aktienindex S&P 500 ab. Verglichen wird die Kursänderung über jeweils 63 Handelstage in der Handelswährung, ohne Dividenden und Währungsumrechnung. Die Differenz steht in Prozentpunkten.",
+  Sektorgruppen:
+    "Offensiv, zyklisch und defensiv sind eine Einteilung für diese Watchlist. Sie beschreibt typische Marktphasen, keine garantierte Risikostufe. Die Aktien werden branchenweise verglichen und müssen nicht im ETF enthalten sein.",
   Zone: "Bereich um den VAL, jeweils eine halbe ATR nach oben und unten. Kontakt zählt, wenn das Tagestief die Oberkante erreicht oder unterschreitet und der Schluss mindestens an der Unterkante liegt.",
   VAL: "Value Area Low. Untere Grenze des Bereichs, in dem rund 70 % des Handelsvolumens liegen.",
   POC: "Point of Control. Preisstufe mit dem höchsten Handelsvolumen der letzten 120 Tage. Sie dient als Kursziel.",
@@ -96,6 +104,7 @@ let disconnected = false;
 let data,
   active,
   group = 0,
+  styleFilter = "",
   days = 64,
   line = false,
   filter = "all",
@@ -104,6 +113,22 @@ let data,
   direction = 1;
 let observer;
 const list = (i) => data.assets.filter((a) => a.groups.includes(groups[i]));
+const benchmark = () => data.assets.find((a) => a.benchmark);
+function styleTabs() {
+  const styles = [
+    ...new Set(
+      list(0)
+        .map((a) => a.style)
+        .filter(Boolean),
+    ),
+  ];
+  return `<div class="styles" aria-label="Sektorgruppe">${["", ...styles]
+    .map(
+      (style) =>
+        `<button data-style="${escapeText(style)}" aria-pressed="${styleFilter === style}">${escapeText(style || "Alle")}</button>`,
+    )
+    .join("")}${hint("Sektorgruppen", "")}</div>`;
+}
 const route = () =>
   ["sektoren", "alarme"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "uebersicht";
 function overview() {
@@ -116,8 +141,9 @@ function overview() {
             <button class="square" id="filters" aria-label="Filter anzeigen" title="Filtern">${icon("filter")}</button>
           </div>
         </div>
+        ${styleTabs()}
         <div class="controls" ${search || filter !== "all" ? "" : "hidden"}>
-          <input type="search" id="query" placeholder="Symbol oder Name" aria-label="Symbol oder Name" value="${escapeText(search)}">
+          <input type="search" id="query" placeholder="Symbol, Name oder Sektor" aria-label="Symbol, Name oder Sektor" value="${escapeText(search)}">
           <select aria-label="Signale filtern" id="filter"><option value="all">Alle Werte</option><option value="zone">Zonenkontakt</option><option value="trend">Trend erfüllt</option><option value="confirmed">Bestätigt</option></select>
           <button class="square" id="reset" aria-label="Filter zurücksetzen">${icon("x")}</button>
         </div>
@@ -137,17 +163,23 @@ function overview() {
 }
 
 function rows() {
+  const query = search.trim().toLowerCase();
+  const matches = (a) => [a.symbol, a.name, a.sector, a.etf].join(" ").toLowerCase().includes(query);
   const visible = list(group).filter(
     (a) =>
       (filter === "all" || (filter === "zone" ? a.inside : a[filter])) &&
-      (a.symbol + " " + a.name).toLowerCase().includes(search.toLowerCase().trim()),
+      (!styleFilter || a.style === styleFilter) &&
+      matches(a),
   );
   if (sort)
     visible.sort((a, b) => {
       if (a[sort] == null || b[sort] == null) return Number(a[sort] == null) - Number(b[sort] == null);
       return direction * (sort === "symbol" ? a.symbol.localeCompare(b.symbol) : a[sort] - b[sort]);
     });
-  if (!visible.some((a) => a.symbol === active)) active = visible[0]?.symbol;
+  const first = visible[0];
+  const ref = benchmark();
+  if (ref && filter === "all" && matches(ref)) visible.unshift(ref);
+  if (!visible.some((a) => a.symbol === active)) active = (first || visible[0])?.symbol;
   const head = (key, name, tip = "") =>
     `<span><button data-sort="${key}">${name}${sort === key ? (direction > 0 ? " ↑" : " ↓") : ""}</button>${tip ? hint(tip, "") : ""}</span>`;
   $("#rows").innerHTML =
@@ -158,8 +190,8 @@ function rows() {
           .map(
             (
               a,
-            ) => `<button class="row asset" data-symbol="${escapeText(a.symbol)}" aria-pressed="${a.symbol === active}">
-        <span class="identity">${badge(a)}<span><strong>${escapeText(a.symbol)}</strong><small>${escapeText(a.name)}</small></span></span>
+            ) => `<button class="row asset${a.benchmark ? " reference" : ""}" data-symbol="${escapeText(a.symbol)}" aria-pressed="${a.symbol === active}">
+        <span class="identity">${badge(a)}<span><strong>${escapeText(a.symbol)}</strong><small>${a.benchmark ? "Benchmark" : escapeText(a.name)}</small></span></span>
         ${
           a.price != null
             ? `<span class="price">${price(a.price)}<small>${a.error ? "Gespeichert" : a.currency}</small></span>
@@ -172,7 +204,20 @@ function rows() {
           )
           .join("") || '<p class="empty">Keine passenden Werte. Ändere die Suche oder den Filter.</p>'
       }`;
+  $(".scroll").scrollTop = 0;
   detail();
+}
+
+function comparison(a) {
+  const ref = benchmark();
+  if (!ref || a.benchmark) return `<div class="compare">${hint("Benchmark")} · ${escapeText(a.name)}</div>`;
+  const sameDay = a.day === ref.day && a.performance != null && ref.performance != null;
+  const diff = sameDay ? a.performance - ref.performance : null;
+  return `<div class="compare">
+      <span>${hint("Benchmark", escapeText(ref.symbol))} · ${dateLabel(ref.day)} · ${pct(ref.performance)}</span>
+      ${sameDay ? `<span class="${color(diff)}">${diff > 0 ? "+" : ""}${price(diff)} Prozentpunkte</span>` : a.day && ref.day && a.day !== ref.day ? "<span>Unterschiedliche Handelstage</span>" : "<span>Vergleich nicht verfügbar</span>"}
+      ${a.currency !== ref.currency ? `<small>Kursrenditen in ${a.currency} und ${ref.currency}, ohne Währungsumrechnung</small>` : ""}
+    </div>`;
 }
 
 function detail() {
@@ -204,6 +249,7 @@ function detail() {
       <span class="pill ${a.confirmed ? "success" : a.inside ? "touch" : ""}">${status}</span></div>
       <div class="quotehead"><div class="current">${price(a.price)} <small>${a.currency}</small></div>
         <span class="${color(a.performance)}">${pct(a.performance)} <small>3 Mon.</small></span></div>
+      ${comparison(a)}
       <div class="section controls-chart">
         <div class="periods">${[
           [22, "1M"],
@@ -223,6 +269,12 @@ function detail() {
           : "Zu wenig Daten für ein Volumenprofil"
       }</div>
       <div class="facts"><span>${hint("VAL")} ${price(z?.val)}</span><span>${hint("ATR")} ${price(a.atr)}</span><span>${hint("Volumen")} ${price(a.ratio)}×</span></div>
+      ${
+        a.etf
+          ? `<div class="related"><span>${escapeText(a.style)} · ${escapeText(a.sector)}</span>
+          ${a.symbol === a.etf ? `<button data-stocks="${escapeText(a.etf)}">Aktien anzeigen →</button>` : `<button data-etf="${escapeText(a.etf)}">Zum ETF ${escapeText(a.etf)} →</button>`}</div>`
+          : ""
+      }
       ${a.error || a.cached ? `<p class="notice">Gespeicherter Stand vom ${dateLabel(a.day, true)}</p>` : ""}
       ${a.pattern ? `<p class="notice">${hint("Umkehr")} · ${a.pattern} · ${a.confirmed ? "Bestätigt" : "Bestätigung ausstehend"}</p>` : ""}
       </section>${risk(a)}`;
@@ -251,7 +303,9 @@ function risk(a) {
 function sectorsView() {
   $("#view").innerHTML =
     `<p class="intro">Kursänderung der Sektor-ETFs über 3 Monate. Zwischen −1 % und +1 % gilt der Verlauf als seitwärts.</p>
+    ${styleTabs()}
     <div class="heat">${list(0)
+      .filter((a) => !styleFilter || a.style === styleFilter)
       .sort((a, b) => (b.performance ?? -Infinity) - (a.performance ?? -Infinity))
       .map((a) => {
         const n = a.performance,
@@ -266,7 +320,7 @@ function sectorsView() {
                 : "Der Sektor fällt.";
         return `<button class="panel tile" data-open="${escapeText(a.symbol)}" style="--wash:${flat ? "#8797ad" : n > 0 ? "var(--green)" : "var(--down)"};--amount:${flat ? 9 : Math.min(33, 10 + Math.abs(n) * 1.6)}%">
           <span class="section"><strong>${escapeText(a.name)}</strong><small>${escapeText(a.symbol)}</small></span>
-          <span class="change ${flat ? "" : color(n)}">${pct(n)}</span>${description}</button>`;
+          <span class="change ${flat ? "" : color(n)}">${pct(n)}</span>${description}<small class="tile-style">${escapeText(a.style)}</small></button>`;
       })
       .join("")}</div>`;
 }
@@ -299,13 +353,23 @@ function render() {
   document.querySelectorAll("nav a").forEach((a) => a.classList.toggle("active", a.hash === "#" + page));
   $("h1").textContent = { uebersicht: "Marktübersicht", sektoren: "Sektor-Heatmap", alarme: "Alarme" }[page];
   document.title = "Marktradar · " + $("h1").textContent;
-  const latest = data.assets
-    .map((a) => a.day || "")
-    .sort()
-    .at(-1);
+  const lastDay = (currency) =>
+    data.assets
+      .filter((a) => a.currency === currency && a.day)
+      .map((a) => a.day)
+      .sort()
+      .at(-1);
+  const us = lastDay("USD"),
+    de = lastDay("EUR");
+  const stamp =
+    us && de && us !== de
+      ? `USA · ${dateLabel(us)}  /  Xetra · ${dateLabel(de)}`
+      : us || de
+        ? "Tageskurse · " + dateLabel(us || de, true)
+        : "Keine Tageskurse";
   const errors = data.assets.filter((a) => a.error).length;
   $("#stamp").innerHTML =
-    `<i class="${data.busy || errors || data.failed ? "waiting" : ""}"></i>${data.busy ? "Kurse werden geladen …" : latest ? "Tageskurse · " + dateLabel(latest, true) : "Keine Tageskurse"}`;
+    `<i class="${data.busy || errors || data.failed ? "waiting" : ""}"></i>${data.busy ? "Kurse werden geladen …" : stamp}`;
   $("#foot").textContent = data.updated
     ? "Letzter Abruf um " +
       new Date(data.updated).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) +
@@ -329,6 +393,25 @@ document.addEventListener("click", (e) => {
   const button = e.target.closest("button");
   if (!button) return;
   const d = button.dataset;
+  if (d.style !== undefined) {
+    styleFilter = d.style;
+    if (route() === "sektoren") sectorsView();
+    else {
+      document
+        .querySelectorAll("[data-style]")
+        .forEach((b) => b.setAttribute("aria-pressed", b.dataset.style === styleFilter));
+      rows();
+    }
+  }
+  if (d.stocks || d.etf) {
+    reset();
+    styleFilter = "";
+    group = d.stocks ? 1 : 0;
+    search = d.stocks || "";
+    active = d.etf;
+    overview();
+    if (matchMedia("(max-width: 1000px)").matches) $(".table").scrollIntoView();
+  }
   if (d.group !== undefined) {
     group = +d.group;
     reset();
@@ -345,7 +428,8 @@ document.addEventListener("click", (e) => {
   if (d.open) {
     reset();
     active = d.open;
-    group = list(0).some((a) => a.symbol === active) ? 0 : 1;
+    styleFilter = "";
+    group = list(1).some((a) => a.symbol === active) ? 1 : 0;
     location.hash = "uebersicht";
     window.scrollTo(0, 0);
   }
@@ -418,9 +502,21 @@ async function load() {
       data.busy ||
       next.failed !== data.failed
     ) {
+      const scrollTop = $(".scroll")?.scrollTop;
+      const focus = document.activeElement;
+      const controlsOpen = $(".controls")?.hidden === false;
       disconnected = false;
       data = next;
       render();
+      if (controlsOpen && $(".controls")) $(".controls").hidden = false;
+      if (scrollTop && $(".scroll")) $(".scroll").scrollTop = scrollTop;
+      if (focus.matches("#filter,#query,#kind")) {
+        const field = document.getElementById(focus.id);
+        field.value = focus.value;
+        field.focus({ preventScroll: true });
+        if (focus.id === "query") field.setSelectionRange(focus.selectionStart, focus.selectionEnd);
+        if (focus.id === "kind") field.onchange();
+      }
     }
   } catch {
     $("#warning").textContent = "Verbindung unterbrochen. Der Abruf wird automatisch wiederholt.";
