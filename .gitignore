@@ -6,3 +6,5 @@ venv/
 
 .dashboard/
 .ruff_cache/
+data/
+site/dashboard/

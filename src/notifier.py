@@ -22,7 +22,8 @@ def send_telegram_message(token: str, chat_id: str, text: str) -> bool:
         return True
     except requests.RequestException as exc:
         body = exc.response.text if exc.response is not None else ""
-        logger.error("Telegram-Benachrichtigung fehlgeschlagen: %s | Antwort: %s", exc, body)
+        # The exception text contains the request URL, which includes the bot token.
+        logger.error("Telegram-Benachrichtigung fehlgeschlagen: %s | Antwort: %s", str(exc).replace(token, "***"), body)
         return False
 
 

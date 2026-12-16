@@ -1,0 +1,59 @@
+# Universe for the NAS dashboard (replaces the two TradingView watchlists).
+# symbol: Yahoo Finance symbol. Xetra stocks need ".DE", share classes use a dash (BRK-B).
+#
+# [Vorschlag] The sector universe below is a PLACEHOLDER (~5 large names per sector, US + DE).
+# Ben's real "Sektor-Universum" list lives in TradingView and could not be read (MCP offline),
+# so replace the entries with the real symbols. Nothing else needs to change.
+
+benchmark: SPY
+
+# Sector ETFs (SPDR Select Sector). `group` drives the colour bands on the heatmap
+# ([Vorschlag] mapping: offensive = growth/risk-on, defensive = stable demand).
+etfs:
+  - {symbol: XLK,  name: "Technologie",          group: offensiv}
+  - {symbol: XLC,  name: "Kommunikation",        group: offensiv}
+  - {symbol: XLY,  name: "Zyklischer Konsum",    group: offensiv}
+  - {symbol: XLE,  name: "Energie",              group: zyklisch}
+  - {symbol: XLF,  name: "Finanzen",             group: zyklisch}
+  - {symbol: XLI,  name: "Industrie",            group: zyklisch}
+  - {symbol: XLB,  name: "Grundstoffe",          group: zyklisch}
+  - {symbol: XLRE, name: "Immobilien",           group: zyklisch}
+  - {symbol: XLP,  name: "Basiskonsum",          group: defensiv}
+  - {symbol: XLV,  name: "Gesundheit",           group: defensiv}
+  - {symbol: XLU,  name: "Versorger",            group: defensiv}
+
+# Sector key = ETF symbol it belongs to.
+universe:
+  XLK:  [{symbol: AAPL, name: Apple}, {symbol: MSFT, name: Microsoft}, {symbol: NVDA, name: Nvidia}, {symbol: AVGO, name: Broadcom}, {symbol: SAP.DE, name: SAP}]
+  XLC:  [{symbol: GOOGL, name: Alphabet}, {symbol: META, name: Meta}, {symbol: NFLX, name: Netflix}, {symbol: DIS, name: Disney}, {symbol: DTE.DE, name: Deutsche Telekom}]
+  XLY:  [{symbol: AMZN, name: Amazon}, {symbol: TSLA, name: Tesla}, {symbol: HD, name: Home Depot}, {symbol: MCD, name: McDonald's}, {symbol: MBG.DE, name: Mercedes-Benz}]
+  XLE:  [{symbol: XOM, name: Exxon Mobil}, {symbol: CVX, name: Chevron}, {symbol: COP, name: ConocoPhillips}, {symbol: SLB, name: Schlumberger}, {symbol: EOG, name: EOG Resources}]
+  XLF:  [{symbol: JPM, name: JPMorgan}, {symbol: V, name: Visa}, {symbol: BRK-B, name: Berkshire Hathaway}, {symbol: ALV.DE, name: Allianz}, {symbol: MUV2.DE, name: Münchener Rück}]
+  XLI:  [{symbol: CAT, name: Caterpillar}, {symbol: GE, name: GE Aerospace}, {symbol: RTX, name: RTX}, {symbol: SIE.DE, name: Siemens}, {symbol: RHM.DE, name: Rheinmetall}]
+  XLB:  [{symbol: LIN, name: Linde}, {symbol: SHW, name: Sherwin-Williams}, {symbol: FCX, name: Freeport-McMoRan}, {symbol: NEM, name: Newmont}, {symbol: BAS.DE, name: BASF}]
+  XLRE: [{symbol: PLD, name: Prologis}, {symbol: AMT, name: American Tower}, {symbol: EQIX, name: Equinix}, {symbol: O, name: Realty Income}, {symbol: VNA.DE, name: Vonovia}]
+  XLP:  [{symbol: PG, name: Procter & Gamble}, {symbol: WMT, name: Walmart}, {symbol: KO, name: Coca-Cola}, {symbol: COST, name: Costco}, {symbol: BEI.DE, name: Beiersdorf}]
+  XLV:  [{symbol: LLY, name: Eli Lilly}, {symbol: JNJ, name: Johnson & Johnson}, {symbol: UNH, name: UnitedHealth}, {symbol: MRK, name: Merck & Co}, {symbol: FRE.DE, name: Fresenius}]
+  XLU:  [{symbol: NEE, name: NextEra Energy}, {symbol: DUK, name: Duke Energy}, {symbol: SO, name: Southern Company}, {symbol: RWE.DE, name: RWE}, {symbol: EOAN.DE, name: E.ON}]
+
+# Zone logic = defaults of the Pine script v4 (see src/dashboard/zones.py).
+zone:
+  anchor: VAL
+  vp_len: 120
+  vp_rows: 40
+  va_pct: 70
+  zone_atr: 0.5
+  confirm_bars: 1
+  need_volume: false
+  min_crv: 2.0
+  risk_eur: 15
+  fees_eur: 2
+  stop_buf_atr: 0.1
+
+alerts:
+  # Event kinds: "in_zone" (asset newly inside the zone) and "confirmed" (reversal confirmed).
+  timeframes: ["1d", "1w"]
+  # in_zone alerts only for assets with trend_ok, otherwise ~55 assets would spam.
+  in_zone_requires_trend_ok: true
+  # Alert only if volume of the latest bar is at least this multiple of its 20-bar average (0 = always).
+  min_vol_ratio: 0.0

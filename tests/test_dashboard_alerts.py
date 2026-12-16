@@ -1,144 +1,96 @@
-import os
-import sqlite3
+import json
+import logging
+import tempfile
 import unittest
-from contextlib import closing
-from datetime import UTC, datetime
-from unittest.mock import patch
+from pathlib import Path
+from unittest import mock
 
-import pandas as pd
-
-from dashboard import alerts
-from dashboard.market import completed, watchlists
+from src.dashboard.alerts import find_events, format_message, run_alerts
+from src.dashboard.universe import AlertSettings
 
 
-@patch.dict(os.environ, {}, clear=True)
-class AlertTests(unittest.TestCase):
+def _asset(status: int, trend_ok: bool = True, vol: float = 2.0, symbol: str = "AAA") -> dict:
+    zone = {"top": 102.0, "bottom": 100.0, "val": 101.0, "poc": 105.0, "vah": 108.0, "target": 105.0}
+    plan = {"entry": 103.0, "stop": 99.0, "target": 105.0, "crv": 2.5, "max_entry": 103.5, "qty": 3, "net_crv": 2.0, "ok": True}
+    res = {"status": status, "trend_ok": trend_ok, "vol_ratio": vol, "last_close": 101.0, "zone": zone, "plan": plan if status == 3 else None}
+    return {"symbol": symbol, "name": "A_B*", "tf": {"1d": res}}
+
+
+SETTINGS = AlertSettings(timeframes=("1d",))
+
+
+class FindEventsTest(unittest.TestCase):
+    def test_entering_zone_fires_once(self):
+        events, state = find_events([_asset(1)], {"AAA|1d": 0}, SETTINGS)
+        self.assertEqual([e["kind"] for e in events], ["in_zone"])
+        again, _ = find_events([_asset(1)], state, SETTINGS)
+        self.assertEqual(again, [])
+
+    def test_confirmation_fires_from_pending(self):
+        events, _ = find_events([_asset(3)], {"AAA|1d": 2}, SETTINGS)
+        self.assertEqual([e["kind"] for e in events], ["confirmed"])
+
+    def test_in_zone_needs_trend_but_confirmation_does_not(self):
+        self.assertEqual(find_events([_asset(1, trend_ok=False)], {}, SETTINGS)[0], [])
+        self.assertEqual(len(find_events([_asset(3, trend_ok=False)], {}, SETTINGS)[0]), 1)
+
+    def test_min_volume_filter(self):
+        strict = AlertSettings(timeframes=("1d",), min_vol_ratio=1.5)
+        self.assertEqual(find_events([_asset(1, vol=1.0)], {}, strict)[0], [])
+        self.assertEqual(len(find_events([_asset(1, vol=1.6)], {}, strict)[0]), 1)
+
+    def test_message_is_markdown_safe_and_has_volume(self):
+        events, _ = find_events([_asset(3)], {}, SETTINGS)
+        text = format_message(events)
+        self.assertNotIn("A_B*", text)
+        self.assertIn("2,0x", text.replace(".", ","))
+        self.assertIn("Papier", text)
+
+
+class RunAlertsTest(unittest.TestCase):
     def setUp(self):
-        self.db = self.enterContext(closing(sqlite3.connect(":memory:")))
-        alerts.init(self.db)
-        self.asset = {"symbol": "EX", "name": "Beispiel", "currency": "USD"}
-        self.event = {
-            "kind": "zone",
-            "volume": 1500,
-            "ratio": 1.5,
-            "close": 10,
-            "day": "2026-04-02",
-        }
+        self.tmp = tempfile.TemporaryDirectory()
+        self.path = Path(self.tmp.name) / "state.json"
+        self.addCleanup(self.tmp.cleanup)
 
-    def enable(self):
-        os.environ.update(TELEGRAM_CHAT_ID="test", TELEGRAM_BOT_TOKEN="test")
+    def test_first_run_is_silent_and_stores_state(self):
+        send = mock.Mock(return_value=True)
+        events = run_alerts([_asset(1)], SETTINGS, self.path, send=send, credentials=("t", "c"))
+        self.assertEqual(events, [])
+        send.assert_not_called()
+        self.assertEqual(json.loads(self.path.read_text()), {"AAA|1d": 1})
 
-    def record(self):
-        alerts.record(self.db, self.asset, {"day": self.event["day"]}, [self.event])
+    def test_later_transition_is_sent(self):
+        self.path.write_text(json.dumps({"AAA|1d": 0}))
+        send = mock.Mock(return_value=True)
+        events = run_alerts([_asset(1)], SETTINGS, self.path, send=send, credentials=("t", "c"))
+        self.assertEqual(len(events), 1)
+        send.assert_called_once()
 
-    def history(self):
-        return alerts.history(self.db, ["EX"])
+    def test_failed_send_keeps_old_state_for_retry(self):
+        self.path.write_text(json.dumps({"AAA|1d": 0}))
+        run_alerts([_asset(1)], SETTINGS, self.path, send=mock.Mock(return_value=False), credentials=("t", "c"))
+        self.assertEqual(json.loads(self.path.read_text()), {"AAA|1d": 0})
 
-    def test_disabled_stays_local(self):
-        self.record()
-        self.enable()
-        self.record()
-        with patch.object(alerts, "send") as send:
-            alerts.deliver(self.db, ["EX"])
-            send.assert_not_called()
-        self.assertEqual(self.history()[0]["status"], "local")
+    def test_without_credentials_nothing_is_sent_or_lost(self):
+        self.path.write_text(json.dumps({"AAA|1d": 0}))
+        send = mock.Mock()
+        run_alerts([_asset(1)], SETTINGS, self.path, send=send, credentials=(None, None))
+        send.assert_not_called()
+        self.assertEqual(json.loads(self.path.read_text()), {"AAA|1d": 0})
 
-    def test_first_scan_and_retries(self):
-        self.enable()
-        previous = {**self.event, "day": "2026-03-30"}
-        alerts.record(
-            self.db, self.asset, {"day": self.event["day"]}, [previous, self.event]
-        )
-        with patch.object(alerts, "send", side_effect=[False, True]) as send:
-            alerts.deliver(self.db, ["EX"])
-            self.assertEqual(
-                [e["status"] for e in self.history()], ["pending", "history"]
-            )
-            self.record()
-            alerts.deliver(self.db, ["EX"])
-            self.record()
-            alerts.deliver(self.db, ["EX"])
-            self.assertEqual(send.call_count, 2)
-            self.assertIn("1,50 × 20-Tage-Schnitt", send.call_args.args[0])
-            self.assertEqual(self.history()[0]["status"], "sent")
 
-    def test_catch_up_after_downtime(self):
-        self.enable()
-        self.record()
-        confirmed = {
-            **self.event,
-            "kind": "confirmed",
-            "day": "2026-04-03",
-            "pattern": "Hammer",
-        }
-        alerts.record(self.db, self.asset, {"day": "2026-04-08"}, [confirmed])
-        self.assertEqual(self.history()[0]["status"], "pending")
-        self.assertIn("Umkehr bestätigt (Hammer)", self.history()[0]["text"])
+class NotifierTokenTest(unittest.TestCase):
+    def test_token_is_not_logged_on_failure(self):
+        import requests
 
-    def test_transport_error_is_not_logged(self):
-        self.enable()
-        with (
-            patch("dashboard.alerts.http.client.HTTPSConnection") as client,
-            self.assertNoLogs(),
-        ):
-            client.return_value.request.side_effect = OSError(
-                os.environ["TELEGRAM_BOT_TOKEN"]
-            )
-            self.assertFalse(alerts.send("Alarm"))
+        from src.notifier import send_telegram_message
 
-    def test_regular_close_in_new_york(self):
-        dates = pd.date_range("2026-03-09", periods=3, tz="America/New_York")
-        frame = pd.DataFrame({"Close": [10, 20, 30]}, index=dates)
-        self.assertEqual(
-            len(completed(frame, datetime(2026, 3, 10, 20, 14, tzinfo=UTC))), 1
-        )
-        self.assertEqual(
-            len(completed(frame, datetime(2026, 3, 10, 20, 15, tzinfo=UTC))), 2
-        )
+        with mock.patch("src.notifier.requests.post", side_effect=requests.ConnectionError("failed for https://api.telegram.org/botSECRET123/sendMessage")):
+            with self.assertLogs("src.notifier", level=logging.ERROR) as logs:
+                self.assertFalse(send_telegram_message("SECRET123", "1", "x"))
+        self.assertNotIn("SECRET123", "\n".join(logs.output))
 
-    def test_lists_present(self):
-        self.assertEqual(
-            {name for asset in watchlists().values() for name in asset["groups"]},
-            {"Sector ETFs", "Sector Universe"},
-        )
 
-    def test_xetra_and_us_close_at_different_times(self):
-        for day, utc_hour in (("2026-03-10", 16), ("2026-07-14", 15)):
-            frame = pd.DataFrame(
-                {"Close": [10, 20]},
-                index=pd.bdate_range(end=day, periods=2, tz="Europe/Berlin"),
-            )
-            now = datetime.fromisoformat(day).replace(
-                hour=utc_hour, minute=45, tzinfo=UTC
-            )
-            self.assertEqual(len(completed(frame, now.replace(minute=44), "EUR")), 1)
-            self.assertEqual(len(completed(frame, now, "EUR")), 2)
-            self.assertEqual(len(completed(frame, now, "USD")), 1)
-
-    def test_benchmark_and_sector_assignments(self):
-        assets = watchlists()
-        self.assertEqual(len(assets), 67)
-        self.assertEqual([s for s, a in assets.items() if a["benchmark"]], ["SPY"])
-        self.assertEqual(assets["SPY"]["groups"], [])
-        self.assertEqual(sum(a["currency"] == "EUR" for a in assets.values()), 13)
-        self.assertEqual(assets["SAP.DE"]["currency"], "EUR")
-        self.assertEqual(assets["BRK-B"]["currency"], "USD")
-        for style, tickers in {
-            "Offensiv": "XLK XLC XLY",
-            "Zyklisch": "XLE XLF XLI XLB XLRE",
-            "Defensiv": "XLP XLV XLU",
-        }.items():
-            for etf in tickers.split():
-                self.assertEqual(assets[etf]["style"], style)
-                stocks = [
-                    a
-                    for a in assets.values()
-                    if a["etf"] == etf and "Sector Universe" in a["groups"]
-                ]
-                self.assertEqual(len(stocks), 5)
-                self.assertTrue(
-                    all(
-                        a["style"] == style and a["sector"] == assets[etf]["sector"]
-                        for a in stocks
-                    )
-                )
+if __name__ == "__main__":
+    unittest.main()

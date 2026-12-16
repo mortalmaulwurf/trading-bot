@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Trading-Dashboard</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="demo-banner" class="banner" hidden>DEMO-DATEN: erfundene Kurse, nur zum Ansehen. Nicht für Entscheidungen nutzen.</div>
+  <header>
+    <h1>Trading-Dashboard</h1>
+    <nav id="tabs">
+      <button data-view="today" class="active">Heute</button>
+      <button data-view="charts">Charts</button>
+      <button data-view="sectors">Sektoren</button>
+      <button data-view="help">Hilfe</button>
+    </nav>
+    <div class="spacer"></div>
+    <div class="seg" id="tf-toggle" title="Zeitrahmen der Kerzen und der Zone">
+      <button data-tf="1d" class="active">Tag</button><button data-tf="1w">Woche</button>
+    </div>
+    <span id="meta" class="muted"></span>
+  </header>
+  <main id="app"><p class="muted">Lade Daten …</p></main>
+  <footer class="muted">Nur Papier-Trading. Keine Anlageberatung, keine Orderausführung. Datenquelle: Yahoo Finance (kann Verzögerungen haben).</footer>
+  <script src="app.js"></script>
+</body>
+</html>
