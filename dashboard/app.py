@@ -5,20 +5,39 @@ import json
 import os
 import sqlite3
 from contextlib import asynccontextmanager, closing
+from dataclasses import asdict, replace
 from datetime import UTC, datetime
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
 
 from src.data_fetcher import fetch_daily
 
 from . import alerts
 from .market import ROOT, completed, fx_rates, watchlists
+from .sizing import Sizing, trade
 from .strategy import analyze
 
 DATA = Path(os.getenv("DASHBOARD_DIR", ROOT / ".dashboard"))
+
+
+def reprice_cached(quote, sizing, currency):
+    """Alte Aktienpläne beim Neustart nicht als Zertifikate ausgeben."""
+
+    def reprice(plan):
+        rate = 1.0 if currency == "EUR" else plan.get("eur_per_unit")
+        return trade(plan["entry"], plan["stop"], plan["target"], sizing, rate)
+
+    if quote.get("plan"):
+        quote["plan"] = reprice(quote["plan"])
+    quote["boxes"] = [
+        {"day": box["day"], **updated}
+        for box in quote.get("boxes", [])
+        if (updated := reprice(box))
+    ]
 
 
 class Scanner:
@@ -26,6 +45,7 @@ class Scanner:
         DATA.mkdir(parents=True, exist_ok=True)
         self.path = DATA / "dashboard.sqlite3"
         self.assets = watchlists()
+        self.sizing = Sizing.load()
         self.quotes = {}
         self.events = []
         self.updated = None
@@ -35,7 +55,12 @@ class Scanner:
             alerts.init(db)
             self.events = alerts.history(db, self.assets)
             for symbol, data in db.execute("SELECT symbol, data FROM snapshots"):
-                self.quotes[symbol] = {**json.loads(data), "cached": True}
+                if symbol not in self.assets:
+                    continue
+                quote = json.loads(data)
+
+                reprice_cached(quote, self.sizing, self.assets[symbol]["currency"])
+                self.quotes[symbol] = {**quote, "cached": True}
 
     def scan(self):
         now = datetime.now(UTC)
@@ -44,7 +69,11 @@ class Scanner:
             for symbol, asset in self.assets.items():
                 try:
                     frame = completed(fetch_daily(symbol, 550), now, asset["currency"])
-                    data, events = analyze(frame, rates, asset["currency"])
+                    data, events = analyze(
+                        frame,
+                        self.sizing,
+                        rates if asset["currency"] == "USD" else None,
+                    )
                     alerts.record(db, asset, data, events)
                     self.quotes[symbol] = data
                 except sqlite3.Error:
@@ -98,12 +127,54 @@ async def dashboard():
             {**asset, **scanner.quotes.get(s, {})}
             for s, asset in scanner.assets.items()
         ],
+        "sizing": asdict(scanner.sizing),
         "events": scanner.events,
         "telegram": alerts.enabled(),
         "updated": scanner.updated,
         "busy": scanner.busy,
         "failed": scanner.failed,
     }
+
+
+class Certificate(BaseModel):
+    symbol: str = Field(max_length=32)
+    ratio: float = Field(ge=0.000001, le=1000)
+    ask_eur: float | None = Field(default=None, ge=0.000001, le=1e7)
+    financing_eur: float | None = Field(default=None, ge=0, le=1e5)
+    spread_pct: float = Field(ge=0, le=100)
+    fees_eur: float | None = Field(default=None, ge=0, le=1e5)
+
+
+@app.post("/api/certificate")
+async def estimate(product: Certificate):
+    """Unverbindliche Rechnung für den angezeigten Schlusskurs, ohne Speicherung."""
+    scanner = app.state.scanner
+    plan = scanner.quotes.get(product.symbol, {}).get("plan")
+    if not plan:
+        raise HTTPException(404, "Kein gültiger Plan für diesen Basiswert.")
+    try:
+        sizing = replace(
+            scanner.sizing,
+            certificate_ratio=product.ratio,
+            financing_eur=product.financing_eur,
+            spread_pct=product.spread_pct,
+            fees_eur=product.fees_eur
+            if product.fees_eur is not None
+            else scanner.sizing.fees_eur,
+            free_from_units=scanner.sizing.free_from_units
+            if product.fees_eur is None
+            else None,
+        )
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+    return trade(
+        plan["entry"],
+        plan["stop"],
+        plan["target"],
+        sizing,
+        plan["eur_per_unit"],
+        product.ask_eur,
+    )
 
 
 app.mount("/", StaticFiles(directory=ROOT / "dashboard/static", html=True))

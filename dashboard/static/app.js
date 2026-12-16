@@ -89,10 +89,16 @@ const terms = {
     "Hammer, bullisches Engulfing oder Key Reversal in der Zone. Ein gelbes Dreieck markiert das Muster. Schließt die Folgekerze über dessen Hoch, markiert ein grünes Dreieck die Bestätigung.",
   Volumen:
     "Die Balken zeigen die täglich gehandelten Stückzahlen. Für Alarme vergleichen wir sie mit dem Durchschnitt der letzten 20 Tage.",
+  Zertifikate:
+    "Geschätzte ganze Stücke des Knock-out-Produkts. Es reicht ein Anteil am Basiswert. Der tatsächliche Kaufpreis kann vom Modell abweichen.",
+  Bezugsverhältnis:
+    "Bei 0,1 bilden zehn Zertifikate die Kursbewegung einer Aktie ab. Bei USD-Kursen wird der Wechselkurs zum Tagesdatum verwendet.",
+  Kosten:
+    "Kauf und Verkauf, geschätzter Spread (Differenz zwischen Kauf- und Verkaufskurs) sowie die eingegebenen Finanzierungskosten für die gesamte Haltedauer. Offene Finanzierung ist nicht eingerechnet.",
   Modell:
     "Unbestätigte Beispielrechnung zum letzten Schlusskurs mit Stopp 0,1 ATR unter dem Tagestief. Erst bei Bestätigung gilt das Tief der Umkehrkerze mit ihrer ATR.",
   "Max. Einstieg":
-    "Höchster rechnerischer Einstieg für ein CRV von 2 zu 1 einschließlich Gebühren. Rundung auf ganze Stücke kann das Netto-CRV verringern.",
+    "Rechnerische Kursgrenze für das Mindest-CRV bei unveränderter Zertifikatszahl und gleichen Kosten. Bei anderem Einstieg das Risikobudget neu prüfen.",
 };
 function hint(key, label = key) {
   return `<button class="hint" data-tip="${terms[key]}" aria-label="${key}. ${terms[key]}">${label}${icon("info", 13)}</button>`;
@@ -283,22 +289,90 @@ function detail() {
   observer.observe(elChart);
 }
 
+const euro = (n) => (n == null ? "–" : price(n) + " €");
+const numberDE = (n) => n.toLocaleString("de-DE", { maximumFractionDigits: 6 });
+function result(p, financing) {
+  const messages = {
+    fx: "Der Wechselkurs fehlt. Es gibt keine Stückzahlschätzung.",
+    stop: "Der Modellpreis reicht nicht für den Abstand zum Stopp. Produkt und Knock-out-Schwelle prüfen.",
+    budget: "Das Budget reicht für kein Zertifikat mit diesem Bezugsverhältnis.",
+  };
+  if (p.reason) return `<p class="notice">${messages[p.reason]}</p>`;
+  return `<div class="metrics">
+      <span>${hint("Zertifikate")}<strong>${p.certificates} Stück</strong></span>
+      <span>Einsatz<strong>${euro(p.stake_eur)}</strong></span>
+      <span>Netto-CRV<strong>${price(p.net)} : 1</strong></span></div>
+    <div class="metrics outcome">
+      <span>Am Stopp<strong>−${euro(p.loss_eur)}</strong></span>
+      <span>Am Ziel<strong>${p.reward_eur > 0 ? "+" : ""}${euro(p.reward_eur)}</strong></span>
+      <span>${hint("Kosten")}<strong>${euro(p.costs_eur)}</strong></span></div>
+    <div class="fine">${p.quoted ? "Briefkurs" : "Modellpreis"} ${euro(p.unit_eur)} · Hebel ${numberDE(+p.leverage.toFixed(2))}× · ${hint("Bezugsverhältnis")} ${numberDE(p.certificate_ratio)}</div>
+    <p class="assumptions">Gebühren ${euro(p.fees_eur)} · Spread ${euro(p.costs_eur - p.fees_eur - (financing || 0))} · Finanzierung ${financing == null ? "offen" : euro(financing)}</p>
+    <p class="assumptions">${hint("CRV")} ${price(p.crv)} : 1 · ${hint("Max. Einstieg", "CRV-Grenze")} ${price(p.maximum)}${p.capped ? " · Einsatz begrenzt" : ""}</p>
+    ${p.leverage > data.sizing.leverage ? `<p class="notice">Der berechnete Hebel übersteigt ${numberDE(data.sizing.leverage)}×. Produktdaten prüfen.</p>` : ""}
+    ${!p.ok ? `<p class="notice">Netto-CRV unter ${numberDE(data.sizing.min_crv)} : 1</p>` : ""}`;
+}
 function risk(a) {
-  const p = a.plan;
+  const p = a.plan,
+    s = data.sizing;
+  if (!s) return "";
   return `<section class="panel risk">
-      <div class="section"><h3>${icon("scale", 20)}Chance &amp; Risiko</h3><span class="budget">Risiko <strong>15 €</strong></span></div>
+      <div class="section"><h3>${icon("scale", 20)}Chance &amp; Risiko</h3><span class="budget">Risiko <strong>${numberDE(s.risk_eur)} €</strong></span></div>
+      <p class="account">Konto ${numberDE(s.capital_eur)} € · Risiko ${price((100 * s.risk_eur) / s.capital_eur)} % · bis ${numberDE(s.max_position_eur)} € Einsatz</p>
       ${
         p
-          ? `<div class="planstate">${a.confirmed ? "Umkehr bestätigt" : hint("Modell", "Modellrechnung ohne Bestätigung")}</div>
+          ? `<div class="planstate">${a.confirmed ? "Umkehr bestätigt" : hint("Modell", "Modellrechnung ohne Bestätigung")} · Basiswert in ${a.currency}</div>
       <div class="levels"><span>Stopp<strong class="down">${price(p.stop)}</strong></span><span>Einstieg<strong>${price(p.entry)}</strong></span><span>Ziel · POC<strong class="up">${price(p.target)}</strong></span></div>
       <div class="bar" aria-label="Verhältnis von Risiko und Chance"><i style="flex:${p.entry - p.stop}"></i><i style="flex:${p.target - p.entry}"></i></div>
-      <div class="metrics"><span>${hint("CRV")}<strong>${price(p.crv)} : 1</strong></span><span>Netto-CRV<strong>${p.net == null ? "–" : price(p.net) + " : 1"}</strong></span><span>Position<strong>${p.qty == null ? "–" : p.qty + " Stück"}</strong></span></div>
-      <div class="fine">${hint("Max. Einstieg")} ${price(p.maximum)} ${a.currency} · inkl. 2 € Gebühren</div>
-      ${p.qty == null ? '<p class="notice">Wechselkurs fehlt. Stückzahl nicht berechenbar.</p>' : p.qty === 0 ? '<p class="notice">Das Budget reicht für kein ganzes Stück.</p>' : !p.ok ? '<p class="notice">Kurs über dem maximalen Einstieg.</p>' : ""}`
+      <div id="estimate" aria-live="polite">${result(p, s.financing_eur)}</div>
+      <details class="calculator"><summary>Produktdaten anpassen</summary>
+        <p>Für Long-Knock-outs ohne Währungssicherung. Verwende den Briefkurs zum angezeigten Einstieg. Leer lassen für ${numberDE(s.leverage)}× Hebel.</p>
+        <form id="certificate">
+          <label>Bezugsverhältnis<input name="ratio" type="number" step="any" min="0.000001" required value="${s.certificate_ratio}"></label>
+          <label>Briefkurs in €<input name="ask_eur" type="number" step="any" min="0.000001" placeholder="Modellpreis"></label>
+          <label>Spread gesamt in %<input name="spread_pct" type="number" step="any" min="0" max="100" required value="${s.spread_pct}"></label>
+          <label>Finanzierung in €<input name="financing_eur" type="number" step="any" min="0" value="${s.financing_eur ?? ""}" placeholder="Nicht eingerechnet"></label>
+          <label>Gebühren gesamt in €<input name="fees_eur" type="number" step="any" min="0" placeholder="Automatisch"></label>
+          <button type="submit">Berechnen</button>
+        </form>
+        <p id="calc-status" role="status">Die Eingaben gelten nur in dieser Ansicht.</p>
+        <p>Finanzen invest · Premium-Partner, Stand Oktober 2026. Unter ${s.free_from_units} Zertifikaten zusammen ${euro(s.fees_eur)} für Kauf und Verkauf. Bitte aktuelle Konditionen prüfen.</p>
+      </details>
+      <p class="assumptions">Schätzung ohne Prüfung der Knock-out-Schwelle. Bei Kurslücken oder Knock-out kann der Verlust höher ausfallen.</p>`
           : `<p class="empty">${a.zone && a.zone.poc <= a.price ? "Das Ziel (POC) liegt nicht über dem Kurs. Keine Long-Position berechenbar." : "Kein gültiger Abstand zwischen Stopp, Einstieg und Ziel."}</p>`
       }
     </section>`;
 }
+document.addEventListener("submit", async (e) => {
+  if (e.target.id !== "certificate") return;
+  e.preventDefault();
+  const form = e.target,
+    status = $("#calc-status"),
+    output = $("#estimate");
+  const values = Object.fromEntries(
+    [...new FormData(form)].map(([k, v]) => [k, v === "" ? null : Number(v)]),
+  );
+  const submit = form.querySelector("button");
+  submit.disabled = true;
+  try {
+    const response = await fetch("/api/certificate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ symbol: active, ...values }),
+    });
+    const plan = await response.json();
+    if (!response.ok) {
+      status.textContent = typeof plan.detail === "string" ? plan.detail : "Bitte Produktdaten prüfen.";
+      return;
+    }
+    output.innerHTML = result(plan, values.financing_eur);
+    status.textContent = "Rechnung oben aktualisiert. Keine Speicherung.";
+  } catch {
+    status.textContent = "Berechnung fehlgeschlagen. Verbindung prüfen.";
+  } finally {
+    submit.disabled = false;
+  }
+});
 
 function sectorsView() {
   $("#view").innerHTML =
@@ -494,6 +568,7 @@ async function load() {
     const response = await fetch("/api/dashboard", { cache: "no-store" });
     if (!response.ok) throw Error();
     const next = await response.json();
+    if ($(".calculator[open]")) return setTimeout(load, 15000);
     if (
       disconnected ||
       !data ||

@@ -12,8 +12,9 @@ Diskussion.
 ## Marktradar auf der Synology NAS
 
 Das deutschsprachige Dashboard läuft eigenständig mit Python 3.12, FastAPI und
-lokalem HTML, CSS und JavaScript. Der bisherige Scanner und seine Konfiguration
-bleiben unverändert. Kein TradingView, kein Frontend-Build und keine Orderfunktion.
+lokalem HTML, CSS und JavaScript. Scanner und Dashboard lesen gemeinsame
+Kapitalgrenzen aus `config/settings.yaml`. Kein TradingView, kein Frontend-Build
+und keine Orderfunktion.
 
 ### Installation mit Container Manager
 
@@ -23,7 +24,7 @@ bleiben unverändert. Kein TradingView, kein Frontend-Build und keine Orderfunkt
    ```bash
    git archive --format=zip -o ../marktradar.zip HEAD \
      Dockerfile compose.yaml .dockerignore requirements.txt requirements-dashboard.txt \
-     dashboard config/dashboard.yaml src/__init__.py src/data_fetcher.py README.md
+     dashboard config/dashboard.yaml config/settings.yaml src/__init__.py src/data_fetcher.py README.md
    ```
 
 2. In DSM den **Container Manager** installieren. Das ZIP zum Beispiel unter
@@ -40,7 +41,9 @@ bleiben unverändert. Kein TradingView, kein Frontend-Build und keine Orderfunkt
    Bestandteil des ETF sein. Jedes Symbol einmal eintragen. Das Suffix `.DE`
    kennzeichnet Xetra in EUR, alle übrigen Werte gelten als US-Titel in USD.
    Beim Wechsel von den alten Beispiellisten die neue YAML-Datei übernehmen.
-   Die eingebundene YAML-Datei muss für UID 10001 lesbar sein. Sie enthält keine Secrets.
+   Beide YAML-Dateien müssen für UID 10001 lesbar sein und enthalten keine Secrets.
+   Bei einem Update auch den Abschnitt `dashboard_risk` in `config/settings.yaml`
+   übernehmen und das Compose-Projekt neu erstellen.
 4. Optional im Projektordner eine nur für den Betreiber lesbare `.env` anlegen.
    Compose übergibt die folgenden Variablen an den Container. Für rein lokale
    Alarme beide Telegram-Felder leer lassen. Den Bot zuvor im gewünschten Chat starten.
@@ -114,12 +117,9 @@ beim Sichern einbeziehen. Ein einzelner Container mit einem Uvicorn-Worker genü
   zum letzten Schluss mit Stopp unter dem Tagestief. Bei Bestätigung gilt der
   Schluss als Einstieg, das Tief der Umkehrkerze minus 0,1 ihrer ATR als Stopp
   und der aktuelle POC als Ziel. Farbige Boxen zeigen gültige bestätigte Setups
-  über 15 Kerzen. Die gelbe Linie in der Box markiert den maximalen Einstieg
-  für ein rechnerisches Mindest-CRV von 2. Die Stückzahl wird abgerundet.
-  Von 15 € Risiko bleiben nach 2 € Gebühren 13 €. Der USD-Abstand zum Stopp wird
-  per `EURUSD=X` vom Kurstag in Euro umgerechnet. Fehlt der Kurs, bleibt die
-  Stückzahl für US-Werte offen. Bei Xetra-Werten erfolgt die Berechnung direkt
-  in Euro. Kurslücken und Ausführungskosten können den Verlust erhöhen.
+  über 15 Kerzen. Die gelbe Linie markiert die rechnerische Kursgrenze für
+  das Mindest-CRV bei gleicher Zertifikatszahl und unveränderten Kosten.
+  Bei anderem Einstieg das Risikobudget neu prüfen.
 - **Telegram** meldet Zoneneintritt und Bestätigung mit Stückvolumen und Verhältnis
   zum 20-Tage-Mittel. Beim ersten Scan wird nur die jüngste Kerze gemeldet.
   Ältere Signale erscheinen als historisch. Später werden verpasste Handelstage im
@@ -127,6 +127,46 @@ beim Sichern einbeziehen. Ein einzelner Container mit einem Uvicorn-Worker genü
   einen Eintrag. Fehlgeschlagene Sendungen werden beim nächsten Scan erneut versucht.
   Nach unklarer Netzantwort kann Telegram eine Meldung doppelt erhalten.
   Ohne Zugangsdaten bleiben neue Meldungen lokal. Die Ansicht zeigt die letzten 100.
+
+### Positionsgröße für Long-Knock-outs
+
+In `config/settings.yaml` stehen 2.000 € Gesamtkapital und höchstens 300 €
+Einsatz pro Position. Das Dashboard rechnet mit einem Einstiegshebel von 2,
+einem Bezugsverhältnis von 0,1 und 15 € geplantem Risiko inklusive der angesetzten
+Kosten (0,75 % des Kontos). Der separate bisherige Scanner nutzt höchstens
+Hebel 2 und behält seine eigenen Risiko- und CRV-Grenzen von 10 € und 3 zu 1.
+Die NAS-Ansicht nutzt weiterhin 2 zu 1. Geänderte Einstellungen werden nach
+`docker compose restart dashboard` übernommen.
+
+- Die Zone, der Stopp und das Ziel beziehen sich auf den Basiswert. Der Modellpreis
+  pro Zertifikat ist der in Euro umgerechnete Einstieg mal Bezugsverhältnis
+  geteilt durch den Hebel. Für US-Titel gilt der `EURUSD=X`-Kurs vom Handelstag.
+  Ohne Wechselkurs bleibt die Stückzahl offen. Das Modell unterstellt einen
+  gleichbleibenden Wechselkurs und ein Produkt ohne Währungssicherung.
+- `dashboard/sizing.py` berechnet die größte ganze Anzahl **Zertifikate**, die
+  zu Risiko, Kapital und Positionsgrenze passt. Bei 0,1 entsprechen zehn Stück
+  der Kursbewegung einer Aktie. Die Handelbarkeit ganzer Aktien ist kein Filter.
+  Die Alarme beziehen sich weiterhin ausschließlich auf den Basiswert.
+- Kostenmodell nach den [Konditionen von Finanzen invest](https://www.finanzeninvest.de/kosten/)
+  für Premium-Partner (Stand Oktober 2026). Unter 500 Zertifikaten je Order
+  werden 1 € pro Kauf und Verkauf angesetzt. Ab 500 Stück entfällt im Modell
+  der Zuschlag. Zusätzlich sind 0,5 % Spread auf den Einsatz für Ein- und Ausstieg
+  zusammen angenommen. Der Spread ist die Differenz zwischen Kauf- und Verkaufspreis.
+  Finanzierungskosten sind offen, bis ein Betrag für die gesamte Haltedauer
+  eingetragen ist. Aktuelle Konditionen und Produktblatt prüfen.
+- Unter **Produktdaten anpassen** lassen sich Bezugsverhältnis, Briefkurs in Euro
+  zum angezeigten Einstieg, Spread, Finanzierung und Gesamtgebühren überschreiben.
+  Der Briefkurs ist der Kaufpreis eines Zertifikats. Bei Eingabe ergibt sich der
+  modellierte Hebel aus diesem Preis. Eine Gebühreneingabe ersetzt die automatische
+  Staffelung. Die Rechnung wird weder gespeichert noch an den Broker gesendet.
+- Beispiel mit einem Basiswert bei 100 € und Stopp bei 97 €. Bei Hebel 2 und
+  Bezugsverhältnis 0,1 kostet das Zertifikat im Modell 5 €. Für 40 Stück
+  ergeben sich 200 € Einsatz, 12 € Kursverlust, 1 € Spread und 2 € Gebühren.
+  Das sind 15 € vor eventueller Finanzierung.
+- Es gibt keine Abfrage von Produktverfügbarkeit oder Knock-out-Schwelle.
+  Tatsächlicher Hebel, Finanzierung und Abstand zur Barriere sind produktabhängig.
+  Kurslücken und Knock-out können bis zum vollständigen Verlust des Einsatzes führen.
+  Das geplante Stopprisiko ist keine Verlustgarantie.
 
 ### Lokal entwickeln und testen
 

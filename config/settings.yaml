@@ -2,7 +2,7 @@
 # Werte hier ändern wirkt sich beim nächsten Lauf sofort aus, kein Code-Änderung nötig.
 
 risk:
-  total_capital_eur: 300
+  total_capital_eur: 2000
   # Hard cap for the capital put into a single position (one position at a time).
   max_position_eur: 300
   max_risk_per_trade_eur: 10
@@ -10,8 +10,8 @@ risk:
   # knock-out barrier is still at least (1 + ko_buffer) * stop distance away,
   # capped at max_leverage.
   ko_buffer: 0.5
-  max_leverage: 10
-  # finanzen.net zero: orders below the free-volume threshold cost a flat fee per order.
+  max_leverage: 2
+  # Orderzuschlag. Die folgende Volumenschwelle in EUR nutzt nur der alte Scanner.
   fee_per_order_eur: 1.0
   min_free_order_volume_eur: 500
   # Assumed round-trip spread in % of the certificate price. Replace with the real value from the app.
@@ -30,6 +30,16 @@ risk:
   # Stop reference: hit level minus this multiple of the daily ATR.
   atr_period: 14
   stop_atr_multiple: 1.0
+
+# Das NAS-Dashboard nutzt Gesamtkapital, Positionsgrenze, Hebel, Spread
+# und Ordergebühr aus risk. Eigene Pine-Vorgaben für Risiko und Mindest-CRV.
+dashboard_risk:
+  free_from_units: 500  # Finanzen invest, Premium-Partner, Stand Oktober 2026
+  certificate_ratio: 0.1  # Basiswertanteil pro Zertifikat, beim Emittenten prüfen
+  risk_eur: 15
+  min_crv: 2
+  # Optionaler geschätzter Gesamtbetrag für die geplante Haltedauer.
+  financing_eur: null
 
 analysis:
   # Wie viele Kalendertage Daily-Historie für das Volumenprofil geladen werden

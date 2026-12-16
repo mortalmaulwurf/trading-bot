@@ -11,6 +11,7 @@ services:
     volumes:
       - dashboard-data:/data
       - ./config/dashboard.yaml:/app/config/dashboard.yaml:ro
+      - ./config/settings.yaml:/app/config/settings.yaml:ro
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/health', timeout=3)"]
       interval: 60s

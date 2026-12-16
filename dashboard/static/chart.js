@@ -85,7 +85,8 @@ function drawChart(el, asset, days, line) {
     ]) {
       svg += `<rect x="${left}" y="${y(top)}" width="${width}" height="${y(base) - y(top)}" fill="${paint}" fill-opacity=".16" stroke="${paint}" stroke-opacity=".65"/>`;
     }
-    svg += `<path d="M${left} ${y(p.maximum)}h${width}" stroke="#ffb300" stroke-dasharray="3 3"/>`;
+    if (p.maximum != null)
+      svg += `<path d="M${left} ${y(p.maximum)}h${width}" stroke="#ffb300" stroke-dasharray="3 3"/>`;
   }
   if (line) {
     const path = bars.map((b, i) => (i ? "L" : "M") + x(i) + " " + y(b[4])).join("");

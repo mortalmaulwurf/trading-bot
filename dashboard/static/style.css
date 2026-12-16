@@ -1062,3 +1062,56 @@ dd {
     font-size: 10px;
   }
 }
+.account,
+.assumptions,
+.calculator p {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 8px 0 0;
+  line-height: 1.55;
+}
+.account {
+  color: #cedae9;
+}
+.outcome {
+  margin-top: 12px;
+}
+.outcome span:first-child strong {
+  color: var(--down);
+}
+.calculator {
+  border-block: 1px solid var(--stroke);
+  margin: 12px 0;
+  padding: 12px 0;
+  font-size: 13px;
+}
+.calculator summary {
+  color: var(--green);
+  cursor: pointer;
+}
+#certificate {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 12px;
+  margin: 12px 0;
+}
+#certificate label {
+  color: var(--muted);
+  font-size: 12px;
+}
+#certificate input {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  color: var(--ink);
+}
+#certificate button {
+  background: var(--teal);
+  color: var(--green);
+  padding: 9px;
+  border-radius: 8px;
+}
+#calc-status {
+  color: var(--ink);
+}

@@ -1,13 +1,14 @@
 """Zone Reversal + CRV, Pine v6: Automatik um VAL, abgeschlossene Tageskerzen."""
 
 from dataclasses import dataclass
-from math import floor, isfinite
+from math import isfinite
 
 import numpy as np
 import pandas as pd
 
+from .sizing import Sizing, trade
+
 LENGTH, ROWS = 120, 40
-RISK, FEES, MIN_CRV = 15.0, 2.0, 2.0
 
 
 @dataclass(frozen=True)
@@ -110,33 +111,8 @@ def evaluate(c, prev, levels, atr, pending):
     return inside, None, confirmed
 
 
-def trade(entry, stop, target, eur_per_unit):
-    """Preise in Kurswährung, Risikobudget inkl. Kosten in EUR."""
-    if not 0 < stop < entry < target:
-        return None
-    risk = entry - stop
-    factor = (MIN_CRV * RISK + FEES) / (RISK - FEES)
-    qty = net = None
-    if eur_per_unit and isfinite(eur_per_unit) and eur_per_unit > 0:
-        qty = floor((RISK - FEES) / (risk * eur_per_unit))
-        if qty:
-            net = (qty * (target - entry) * eur_per_unit - FEES) / (
-                qty * risk * eur_per_unit + FEES
-            )
-    maximum = (target + factor * stop) / (1 + factor)
-    return {
-        "entry": entry,
-        "stop": stop,
-        "target": target,
-        "maximum": maximum,
-        "crv": (target - entry) / risk,
-        "qty": qty,
-        "net": net,
-        "ok": bool(qty and entry <= maximum),
-    }
-
-
-def analyze(frame: pd.DataFrame, rates: dict[str, float], currency="USD"):
+def analyze(frame: pd.DataFrame, sizing: Sizing, rates: dict[str, float] | None = None):
+    """Ohne Wechselkurstabelle ist der Basiswert in EUR notiert."""
     candles = [
         Candle(t.date().isoformat(), *map(float, row))
         for t, *row in frame[["Open", "High", "Low", "Close", "Volume"]].itertuples(
@@ -163,6 +139,7 @@ def analyze(frame: pd.DataFrame, rates: dict[str, float], currency="USD"):
             profiles[i] = profile(
                 low[window], high[window], typical[window], volume[window]
             )
+        rate = 1.0 if rates is None else rates.get(c.day)
         levels = profiles[i]
         was_inside = inside
         inside, pending, confirmed = evaluate(c, candles[i - 1], levels, atr, pending)
@@ -185,12 +162,7 @@ def analyze(frame: pd.DataFrame, rates: dict[str, float], currency="USD"):
                 )
         if confirmed and levels and i >= len(candles) - 252:
             stop = confirmed.candle.low - 0.1 * confirmed.atr
-            plan = trade(
-                c.close,
-                stop,
-                levels.poc,
-                1.0 if currency == "EUR" else rates.get(c.day),
-            )
+            plan = trade(c.close, stop, levels.poc, sizing, rate)
             if plan:
                 boxes.append({"day": c.day, **plan})
         bars.append(
@@ -218,6 +190,7 @@ def analyze(frame: pd.DataFrame, rates: dict[str, float], currency="USD"):
     )
     result = {
         "day": c.day,
+        "eur_per_unit": rate,
         "price": c.close,
         "bars": bars[-252:],
         "boxes": boxes,
@@ -248,7 +221,5 @@ def analyze(frame: pd.DataFrame, rates: dict[str, float], currency="USD"):
         # Vor einer Bestätigung nur eine explizit gekennzeichnete Modellrechnung.
         signal = confirmed or pending
         stop = (signal.candle.low - 0.1 * signal.atr) if signal else (c.low - 0.1 * atr)
-        result["plan"] = trade(
-            c.close, stop, levels.poc, 1.0 if currency == "EUR" else rates.get(c.day)
-        )
+        result["plan"] = trade(c.close, stop, levels.poc, sizing, rate)
     return result, events

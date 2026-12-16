@@ -9,5 +9,6 @@
 !dashboard/static/*
 !config/
 !config/dashboard.yaml
+!config/settings.yaml
 **/__pycache__
 **/.env*

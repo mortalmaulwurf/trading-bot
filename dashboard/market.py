@@ -66,7 +66,7 @@ def completed(frame, now, currency="USD"):
 
 def fx_rates(now):
     try:
-        fx = fetch_daily("EURUSD=X", 30)["Close"]
+        fx = fetch_daily("EURUSD=X", 550)["Close"]
         return {
             day.date().isoformat(): 1 / float(value)
             for day, value in fx.items()
