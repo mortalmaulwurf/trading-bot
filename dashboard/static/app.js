@@ -117,12 +117,14 @@ let data,
   styleFilter = "",
   days = 64,
   line = false,
+  timeframe = "1D",
   filter = "all",
   search = "",
   sort = "",
   direction = 1;
 let observer;
-const list = (i) => data.assets.filter((a) => a.groups.includes(groups[i]));
+const intradayCache = {};
+const list =(i) => data.assets.filter((a) => a.groups.includes(groups[i]));
 const benchmark = () => data.assets.find((a) => a.benchmark);
 function styleTabs() {
   const styles = [
@@ -287,14 +289,25 @@ function detail() {
         <span class="${color(a.performance)}">${pct(a.performance)} <small>3 Mon.</small></span></div>
       ${comparison(a)}
       <div class="section controls-chart">
-        <div class="periods">${[
-          [22, "1M"],
-          [64, "3M"],
-          [126, "6M"],
-          [252, "1J"],
+        <div class="periods" aria-label="Zeitrahmen">${[
+          ["1D", "Tag"],
+          ["1h", "1 Std."],
+          ["4h", "4 Std."],
         ]
-          .map(([n, t]) => `<button data-days="${n}" aria-pressed="${n === days}">${t}</button>`)
+          .map(([t, label]) => `<button data-tf="${t}" aria-pressed="${t === timeframe}">${label}</button>`)
           .join("")}</div>
+        ${
+          timeframe === "1D"
+            ? `<div class="periods">${[
+                [22, "1M"],
+                [64, "3M"],
+                [126, "6M"],
+                [252, "1J"],
+              ]
+                .map(([n, t]) => `<button data-days="${n}" aria-pressed="${n === days}">${t}</button>`)
+                .join("")}</div>`
+            : ""
+        }
         <div class="charttypes">${["candles", "line"].map((n, i) => `<button data-chart="${n}" aria-pressed="${Boolean(i) === line}" aria-label="${i ? "Linienchart" : "Kerzenchart"}">${icon(n, 17)}</button>`).join("")}</div>
       </div>
       <div id="chart" tabindex="0" aria-label="Tageskurse, mit Pfeiltasten erkunden"></div>
@@ -315,8 +328,37 @@ function detail() {
       ${a.pattern ? `<p class="notice">${hint("Umkehr")} · ${a.pattern} · ${a.confirmed ? "Bestätigt" : "Bestätigung ausstehend"}</p>` : ""}
       </section>${risk(a)}`;
   const elChart = $("#chart");
-  observer = new ResizeObserver(() => drawChart(elChart, a, days, line));
+  observer = new ResizeObserver(() => drawSelected(elChart, a));
   observer.observe(elChart);
+}
+
+const INTRADAY_TTL = 15 * 60 * 1000;
+const notice = (el, text) => {
+  el.innerHTML = `<p class="notice">${text}</p>`;
+};
+function drawSelected(el, a) {
+  if (timeframe === "1D") return drawChart(el, a, days, line);
+  const key = `${a.symbol}|${timeframe}`;
+  const entry = intradayCache[key];
+  if (entry?.bars && Date.now() - entry.at < INTRADAY_TTL) {
+    if (!entry.bars.length) return notice(el, "Intraday-Kurse sind gerade nicht verfügbar.");
+    return drawChart(el, { ...a, bars: entry.bars, boxes: [], intraday: true }, entry.bars.length, line);
+  }
+  notice(el, "Kurse werden geladen …");
+  if (entry?.loading) return;
+  intradayCache[key] = { loading: true, at: Date.now() };
+  const requested = timeframe;
+  fetch(`/api/intraday/${encodeURIComponent(a.symbol)}?tf=${requested}`, { cache: "no-store" })
+    .then((response) => (response.ok ? response.json() : Promise.reject()))
+    .then((json) => {
+      intradayCache[key] = { bars: json.bars, at: Date.now() };
+    })
+    .catch(() => {
+      intradayCache[key] = { bars: [], at: Date.now() };
+    })
+    .finally(() => {
+      if (active === a.symbol && timeframe === requested) detail();
+    });
 }
 
 const euro = (n) => (n == null ? "–" : price(n) + " €");
@@ -584,6 +626,10 @@ document.addEventListener("click", (e) => {
   }
   if (d.chart) {
     line = d.chart === "line";
+    detail();
+  }
+  if (d.tf) {
+    timeframe = d.tf;
     detail();
   }
   if (button.id === "find" || button.id === "filters") {

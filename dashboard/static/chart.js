@@ -10,6 +10,15 @@ const dateLabel = (d, year = false) =>
         year: year ? "numeric" : undefined,
       })
     : "–";
+const timeLabel = (d) =>
+  d
+    ? new Date(d).toLocaleString("de-DE", {
+        day: "2-digit",
+        month: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+    : "–";
 
 function spark(asset) {
   const points = asset.bars.slice(-64).map((b) => b[4]);
@@ -32,6 +41,7 @@ function spark(asset) {
 
 function drawChart(el, asset, days, line) {
   const bars = asset.bars.slice(-days);
+  const label = asset.intraday ? timeLabel : dateLabel;
   const w = el.clientWidth,
     h = el.clientHeight;
   if (!w) return;
@@ -68,7 +78,7 @@ function drawChart(el, asset, days, line) {
   for (let i = 0; i < ticks; i++) {
     const j = Math.round((i * (bars.length - 1)) / (ticks - 1));
     const left = Math.min(right - 20, Math.max(21, x(j)));
-    svg += `<text x="${left}" y="${h - 4}" text-anchor="middle">${dateLabel(bars[j][0])}</text>`;
+    svg += `<text x="${left}" y="${h - 4}" text-anchor="middle">${label(bars[j][0])}</text>`;
   }
   if (z) {
     svg += `<rect x="0" width="${right}" y="${y(z.top)}" height="${y(z.bottom) - y(z.top)}" fill="#549dfc" fill-opacity=".15"/>
@@ -106,7 +116,7 @@ function drawChart(el, asset, days, line) {
   });
   const py = y(asset.price);
   const paint = bars.at(-1)[4] >= bars.at(-1)[1] ? "#3cd6ae" : "#fc7180";
-  el.innerHTML = `<svg width="${w}" height="${h}" role="img" aria-label="Tageschart mit Volumen für ${bars.length} Handelstage">
+  el.innerHTML = `<svg width="${w}" height="${h}" role="img" aria-label="${asset.intraday ? "Intraday-Chart" : "Tageschart"} mit Volumen für ${bars.length} Kerzen">
         ${svg}<path d="M0 ${py}H${right}" stroke="${paint}" opacity=".7" stroke-dasharray="2 3"/>
         <rect x="${right}" width="55" y="${py - 10}" height="20" rx="4" fill="${paint}"/>
         <text x="${right + 27.5}" y="${py + 4}" text-anchor="middle" class="tag">${price(asset.price)}</text>
@@ -120,7 +130,7 @@ function drawChart(el, asset, days, line) {
     box.style.left = (x(i) > right / 2 ? 3 : w - box.offsetWidth - 3) + "px";
     const plan = boxes.find((p) => p.start === i);
     box.textContent =
-      `${dateLabel(date, true)}\nEröffnung  ${price(o)}\nHoch  ${price(high)}\nTief  ${price(low)}\nSchluss  ${price(c)}\nVolumen  ${v.toLocaleString("de-DE")}` +
+      `${asset.intraday ? timeLabel(date) : dateLabel(date, true)}\nEröffnung  ${price(o)}\nHoch  ${price(high)}\nTief  ${price(low)}\nSchluss  ${price(c)}\nVolumen  ${v.toLocaleString("de-DE")}` +
       (rev ? "\n" + rev : confirmed ? "\nUmkehr bestätigt" : "") +
       (plan ? `\nStopp  ${price(plan.stop)}\nZiel  ${price(plan.target)}\nCRV  ${price(plan.crv)} : 1` : "");
   }
