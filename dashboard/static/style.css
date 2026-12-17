@@ -302,10 +302,22 @@ dialog {
   overflow: hidden;
 }
 .toolbar {
-  padding: 18px 20px;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 12px 6px;
+  padding: 18px 3% 12px;
+}
+.toolbar .styles {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  margin: 0;
+}
+.toolbar .tools {
+  grid-column: 2;
+  grid-row: 1;
 }
 .switch {
+  justify-self: start;
   border-radius: 10px;
   gap: 3px;
   background: var(--c-0b1017);
@@ -320,8 +332,9 @@ dialog {
   font-weight: 500;
 }
 .switch button {
-  gap: 9px;
-  padding: 8px 14px;
+  gap: 6px;
+  padding: 8px 11px;
+  white-space: nowrap;
   font-size: 13px;
 }
 .switch b {
@@ -360,8 +373,8 @@ dialog {
   color: var(--ink);
 }
 .controls {
-  gap: 12px;
-  padding: 0 20px 14px;
+  gap: 6px;
+  padding: 0 3% 14px;
 }
 input,
 select {
@@ -488,6 +501,23 @@ small {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+.sector-phase {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--phase);
+  font-size: 11px;
+  font-weight: 500;
+  margin-top: 2px;
+}
+.sector-phase::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
 }
 .price small {
   font-size: 10px;
@@ -953,7 +983,7 @@ dd {
   }
   .toolbar {
     padding: 10px;
-    gap: 4px;
+    gap: 8px 4px;
   }
   .switch {
     padding: 3px;
@@ -988,6 +1018,9 @@ dd {
   }
   .asset .identity small {
     font-size: 10px;
+  }
+  .asset:has(.sector-phase) {
+    height: 82px;
   }
   .asset .identity {
     grid-column: 1;
@@ -1067,9 +1100,6 @@ dd {
   }
 }
 @media (max-width: 420px) {
-  .switch b {
-    display: none;
-  }
   .switch button {
     padding: 7px 6px;
   }
@@ -1109,9 +1139,6 @@ dd {
 }
 .styles {
   margin: 0 0 15px;
-}
-.table .styles {
-  margin-left: 3%;
 }
 .styles button[data-style] {
   padding: 5px 11px;
@@ -1245,9 +1272,37 @@ dd {
   .picks { grid-template-columns: repeat(2, 1fr); }
 }
 
-.star, #stars { color: var(--c-edbd70); padding: 3px 7px; }
-#stars { margin: 0 12px 10px; border: 1px solid var(--stroke); border-radius: 8px; }
-#stars[aria-pressed=true] { color: var(--bg); background:var(--c-edbd70); }
+.star { color: var(--c-edbd70); padding: 3px 7px; }
+#stars [aria-hidden] { color: var(--c-edbd70); }
+@media (max-width: 550px) {
+  .toolbar .switch {
+    grid-column: 1 / -1;
+    justify-self: stretch;
+  }
+  .switch button {
+    justify-content: center;
+    flex: 1 1 auto;
+    min-height: 36px;
+  }
+  .toolbar .styles { grid-column: 1; }
+  .toolbar .tools { grid-row: 2; }
+  .controls {
+    display: grid;
+    grid-template-columns: 1fr 1fr auto;
+  }
+  .controls #query { grid-column: 1 / -1; width: 100%; }
+  .controls select { padding-inline: 4px; }
+}
+@media (max-width: 380px) {
+  .toolbar .switch button { padding-inline: 3px; gap: 3px; }
+  .toolbar .switch b { padding-inline: 3px; }
+  .toolbar .styles button[data-style] { padding-inline: 4px; }
+}
+@media (max-width: 350px) {
+  .toolbar { padding-inline: 6px; }
+  .toolbar .switch button { font-size: 11px; }
+  .toolbar .styles button[data-style] { padding-inline: 2px; }
+}
 .rotation { border-top: 1px solid var(--stroke); padding-top: 10px; margin-top: 12px; font-size: 13px; }
 @media(max-width:600px){ nav a svg {display:none;} nav a {font-size:12px;} }
 @media (min-width:701px) and (max-width:900px) { .top { gap:16px; } nav {gap:14px;} nav a svg {display:none;} }

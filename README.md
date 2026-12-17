@@ -129,6 +129,10 @@ Danach an der bisherigen Dashboard-Adresse `/health` aufrufen. Die Antwort sollt
 
 ### Kurse und Signale lesen
 
+Die Marktübersicht startet mit **Alle Aktien** (55). **★ Favoriten** zeigt deine markierten Werte aus beiden Listen einschließlich SPY, **ETFs** die elf Sektor-ETFs. SPY zählt als Benchmark separat. Ein direkter Link aus einer Benachrichtigung öffnet weiterhin das gemeldete Symbol.
+
+Unter dem Firmennamen steht die farbige Phase des zugehörigen Sektor-ETFs im Vergleich zu SPY. „Offen“ bedeutet, dass dafür Daten fehlen. Über das Filtersymbol kannst du einen bestimmten Sektor auswählen und die Auswahl mit Trend oder Signalstatus kombinieren. Die Filter betreffen nur die Tabelle. Top 5 und Alarme bleiben davon unabhängig.
+
 - `src/data_fetcher.py` lädt über yfinance 550 Kalendertage OHLCV. Das sind
   Eröffnung, Hoch, Tief, Schluss und Handelsvolumen. Beim Start und anschließend
   stündlich erfolgt ein Scan. Die heutige Tageskerze zählt für US-Symbole ab 16:15 Uhr

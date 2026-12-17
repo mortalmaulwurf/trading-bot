@@ -77,6 +77,8 @@ const terms = {
     "Beobachtungsliste aus allen Aktien mit Ziel über dem Kurs und Schluss ab der Zonenunterkante. Zuerst bestätigte Umkehr, dann Umkehrkerze, Zonenkontakt und bis 3 % Abstand. Danach zählen Trend, Nähe zur Oberkante und relatives Volumen. Die Sektorrotation sortiert nur die bereits ausgewählten fünf Aktien bei gleichem Signal und Trend. Kein Kaufsignal.",
   Benchmark:
     "SPY bildet den US-Aktienindex S&P 500 ab. Verglichen wird die Kursänderung über jeweils 63 Handelstage in der Handelswährung, ohne Dividenden und Währungsumrechnung. Die Differenz steht in Prozentpunkten.",
+  Sektorphase:
+    "Die farbige Zeile unter der Aktie zeigt, wie ihr Sektor-ETF im Vergleich zu SPY abschneidet. Führend und Aufholend gewinnen relative Stärke, Nachlassend und Schwach verlieren sie. Neutral liegt auf einer Achse. Offen bedeutet, dass Vergleichsdaten fehlen. Details findest du unter Sektoren.",
   Sektorgruppen:
     "Offensiv, zyklisch und defensiv sind eine Einteilung für diese Watchlist. Sie beschreibt typische Marktphasen, keine garantierte Risikostufe. Die Aktien werden branchenweise verglichen und müssen nicht im ETF enthalten sein.",
   Zone: "Bereich um den VAL, jeweils eine halbe ATR nach oben und unten. Kontakt zählt, wenn das Tagestief die Oberkante erreicht oder unterschreitet und der Schluss mindestens an der Unterkante liegt.",
@@ -114,7 +116,8 @@ const groups = ["Sector ETFs", "Sector Universe"];
 let disconnected = false;
 let data,
   active,
-  group = 0,
+  group = 1,
+  sectorFilter = "",
   styleFilter = "",
   days = 64,
   line = false,
@@ -127,6 +130,11 @@ let observer;
 const intradayCache = {};
 const list = (i) => data.assets.filter((a) => a.groups.includes(groups[i]));
 const benchmark = () => data.assets.find((a) => a.benchmark);
+function syncStyleTabs() {
+  document
+    .querySelectorAll("[data-style]")
+    .forEach((b) => b.setAttribute("aria-pressed", b.dataset.style === styleFilter));
+}
 function styleTabs() {
   const styles = [
     ...new Set(
@@ -179,21 +187,42 @@ function intervalButtons(quick = false) {
     )
     .join("");
 }
-let onlyStars = false;
+function sectorPhase(asset) {
+  if (!asset.etf || !asset.groups.includes(groups[1])) return "";
+  const phase = data.rotation?.[asset.etf]?.phase ?? "Offen";
+  const label = escapeText(`Sektorphase · ${asset.sector} (${asset.etf}) · ${phase}`);
+  return `<small class="sector-phase" title="${label}" aria-label="${label}" style="--phase:${phaseColor(phase)}">${escapeText(phase)}</small>`;
+}
+
+const favorites = (stars) => data.assets.filter((a) => stars.includes(a.symbol));
+
+function watchlistTabs() {
+  const count = favorites(readBook().stars).length;
+  return `<div class="switch" role="group" aria-label="Watchlist">
+    <button data-group="1" aria-pressed="${group === 1}">Alle Aktien <b>${list(1).length}</b></button>
+    <button data-group="stars" id="stars" aria-pressed="${group === "stars"}"><span><span aria-hidden="true">★</span> Favoriten</span> <b>${count}</b></button>
+    <button data-group="0" aria-pressed="${group === 0}">ETFs <b>${list(0).length}</b></button>
+  </div>`;
+}
+
 function overview() {
   $("#view").innerHTML = `<div id="jump"></div>${shortlist()}<div class="workspace">
       <section class="panel table">
         <div class="toolbar">
-          <div class="switch">${groups.map((g, i) => `<button data-group="${i}" aria-pressed="${group === i}">${g}<b>${list(i).length}</b></button>`).join("")}</div>
+          ${watchlistTabs()}
+          ${styleTabs()}
           <div class="tools">
             <button class="square" id="find" aria-label="Wert suchen" title="Suchen">${icon("search")}</button>
             <button class="square" id="filters" aria-label="Filter anzeigen" title="Filtern">${icon("filter")}</button>
           </div>
         </div>
-        <button id="stars" aria-pressed="${onlyStars}">★ Favoriten · ${readBook().stars.length}</button>
-        ${styleTabs()}
-        <div class="controls" ${search || filter !== "all" ? "" : "hidden"}>
+        <div class="controls" ${search || sectorFilter || filter !== "all" ? "" : "hidden"}>
           <input type="search" id="query" placeholder="Symbol, Name oder Sektor" aria-label="Symbol, Name oder Sektor" value="${escapeText(search)}">
+          <select aria-label="Sektor filtern" id="sector"><option value="">Alle Sektoren</option>
+            ${list(0)
+              .map((a) => `<option value="${escapeText(a.symbol)}">${escapeText(a.name)}</option>`)
+              .join("")}
+          </select>
           <select aria-label="Signale filtern" id="filter"><option value="all">Alle Werte</option><option value="zone">Zonenkontakt</option><option value="trend">Trend erfüllt</option><option value="confirmed">Bestätigt</option></select>
           <button class="square" id="reset" aria-label="Filter zurücksetzen">${icon("x")}</button>
         </div>
@@ -206,6 +235,15 @@ function overview() {
       if (extras.isConnected) expandedPicks = extras.open;
     };
   $("#filter").value = filter;
+  $("#sector").value = sectorFilter;
+  $("#sector").onchange = (e) => {
+    sectorFilter = e.target.value;
+    if (sectorFilter) {
+      styleFilter = "";
+      syncStyleTabs();
+    }
+    rows();
+  };
   $("#query").oninput = (e) => {
     search = e.target.value;
     rows();
@@ -221,10 +259,12 @@ function rows() {
   const query = search.trim().toLowerCase();
   const matches = (a) => [a.symbol, a.name, a.sector, a.etf].join(" ").toLowerCase().includes(query);
   const stars = readBook().stars;
-  const visible = (onlyStars ? data.assets.filter((a) => stars.includes(a.symbol)) : list(group)).filter(
+  const onlyStars = group === "stars";
+  const visible = (onlyStars ? favorites(stars) : list(group)).filter(
     (a) =>
       (filter === "all" || (filter === "zone" ? a.inside : a[filter])) &&
       (!styleFilter || a.style === styleFilter) &&
+      (!sectorFilter || a.etf === sectorFilter) &&
       matches(a),
   );
   if (sort)
@@ -234,20 +274,24 @@ function rows() {
     });
   const first = visible[0];
   const ref = benchmark();
-  if (!onlyStars && ref && filter === "all" && matches(ref)) visible.unshift(ref);
+  if (!onlyStars && !sectorFilter && ref && filter === "all" && matches(ref)) visible.unshift(ref);
   if (!visible.some((a) => a.symbol === active)) active = (first || visible[0])?.symbol;
   const head = (key, name, tip = "") =>
     `<span><button data-sort="${key}">${name}${sort === key ? (direction > 0 ? " ↑" : " ↓") : ""}</button>${tip ? hint(tip, "") : ""}</span>`;
+  const empty =
+    onlyStars && !stars.length
+      ? "Markiere eine Aktie oder einen ETF mit dem Stern neben dem Symbol im Chart."
+      : "Keine passenden Werte. Ändere die Suche oder den Filter.";
   $("#rows").innerHTML =
     `<svg class="defs" aria-hidden="true"><defs>${["up", "down"].map((c) => `<linearGradient id="${c}" x1="0" x2="0" y1="0" y2="1"><stop stop-color="var(--${c})" stop-opacity=".24"/><stop offset="1" stop-color="var(--${c})" stop-opacity="0"/></linearGradient>`).join("")}</defs></svg>
-      <div class="row labels">${head("symbol", "Wert")} ${head("price", "Kurs")}<span>Verlauf</span>${head("performance", "3 Mon.", "3 Monate")}${head("distance", "Abstand", "Abstand")}${head("trend", "Trend", "Trend")}</div>
+      <div class="row labels">${head("symbol", group === 0 ? "Wert" : "Wert / Sektor", group === 0 ? "" : "Sektorphase")} ${head("price", "Kurs")}<span>Verlauf</span>${head("performance", "3 Mon.", "3 Monate")}${head("distance", "Abstand", "Abstand")}${head("trend", "Trend", "Trend")}</div>
       ${
         visible
           .map(
             (
               a,
             ) => `<button class="row asset${a.benchmark ? " reference" : ""}" data-symbol="${escapeText(a.symbol)}" aria-pressed="${a.symbol === active}">
-        <span class="identity">${badge(a)}<span><strong>${stars.includes(a.symbol) ? "★ " : ""}${escapeText(a.symbol)}</strong><small>${a.benchmark ? "Benchmark" : escapeText(a.name)}</small></span></span>
+        <span class="identity">${badge(a)}<span><strong>${stars.includes(a.symbol) ? "★ " : ""}${escapeText(a.symbol)}</strong><small>${a.benchmark ? "Benchmark" : escapeText(a.name)}</small>${sectorPhase(a)}</span></span>
         ${
           a.price != null
             ? `<span class="price">${price(a.price)}<small>${a.error ? "Gespeichert" : a.currency}</small></span>
@@ -258,7 +302,7 @@ function rows() {
         }
       </button>`,
           )
-          .join("") || '<p class="empty">Keine passenden Werte. Ändere die Suche oder den Filter.</p>'
+          .join("") || `<p class="empty">${empty}</p>`
       }`;
   $(".scroll").scrollTop = 0;
   detail();
@@ -345,7 +389,7 @@ function detail() {
       <div class="facts"><span>${hint("VAL")} ${price(z?.val)}</span><span>${hint("ATR")} ${price(a.atr)}</span><span>${hint("Volumen")} ${price(a.ratio)}×</span></div>
       ${
         a.etf
-          ? `<div class="related"><span>${escapeText(a.style)} · ${escapeText(a.sector)}</span>
+          ? `<div class="related"><span>${escapeText(a.style)} · ${escapeText(a.sector)}</span>${sectorPhase(a)}
           ${a.symbol === a.etf ? `<button data-stocks="${escapeText(a.etf)}">Aktien anzeigen →</button>` : `<button data-etf="${escapeText(a.etf)}">Zum ETF ${escapeText(a.etf)} →</button>`}</div>`
           : ""
       }
@@ -644,7 +688,8 @@ function render() {
   } else alertsView();
 }
 function reset() {
-  onlyStars = false;
+  sectorFilter = "";
+  styleFilter = "";
   search = "";
   filter = "all";
   sort = "";
@@ -653,51 +698,42 @@ document.addEventListener("click", (e) => {
   const button = e.target.closest("button");
   if (!button) return;
   const d = button.dataset;
-  if (button.id === "stars") {
-    const next = !onlyStars;
-    reset();
-    styleFilter = "";
-    onlyStars = next;
-    overview();
-  }
   if (d.star) {
     const book = readBook();
     book.stars = book.stars.includes(d.star)
       ? book.stars.filter((s) => s !== d.star)
       : [...book.stars, d.star];
     if (saveBook(book)) {
-      $("#stars").textContent = "★ Favoriten · " + book.stars.length;
+      $("#stars b").textContent = favorites(book.stars).length;
       rows();
     }
   }
   if (d.style !== undefined) {
     styleFilter = d.style;
+    sectorFilter = "";
     if (route() === "sektoren") sectorsView();
     else {
-      document
-        .querySelectorAll("[data-style]")
-        .forEach((b) => b.setAttribute("aria-pressed", b.dataset.style === styleFilter));
+      $("#sector").value = "";
+      syncStyleTabs();
       rows();
     }
   }
   if (d.stocks || d.etf) {
     reset();
-    styleFilter = "";
     group = d.stocks ? 1 : 0;
-    search = d.stocks || "";
+    sectorFilter = d.stocks || "";
     active = d.etf;
     overview();
     if (matchMedia("(max-width: 1000px)").matches) $(".table").scrollIntoView();
   }
   if (d.group !== undefined) {
-    group = +d.group;
+    group = d.group === "stars" ? "stars" : Number(d.group);
     reset();
     overview();
   }
   if (d.pick) {
     reset();
     group = 1;
-    styleFilter = "";
     active = d.pick;
     overview();
     const mobile = matchMedia("(max-width: 1000px)").matches;
@@ -716,7 +752,6 @@ document.addEventListener("click", (e) => {
   if (d.open) {
     reset();
     active = d.open;
-    styleFilter = "";
     group = list(1).some((a) => a.symbol === active) ? 1 : 0;
     location.hash = "uebersicht";
     window.scrollTo(0, 0);
@@ -743,7 +778,7 @@ document.addEventListener("click", (e) => {
   }
   if (button.id === "find" || button.id === "filters") {
     $(".controls").hidden = false;
-    $(button.id === "find" ? "#query" : "#filter").focus();
+    $(button.id === "find" ? "#query" : "#sector").focus();
   }
   if (button.id === "reset") {
     reset();
@@ -821,7 +856,7 @@ async function load() {
       if (linked) $("#details")?.scrollIntoView({ block: "start" });
       if (controlsOpen && $(".controls")) $(".controls").hidden = false;
       if (scrollTop && $(".scroll")) $(".scroll").scrollTop = scrollTop;
-      if (focus.matches("#filter,#query,#kind")) {
+      if (focus.matches("#filter,#sector,#query,#kind")) {
         const field = document.getElementById(focus.id);
         field.value = focus.value;
         field.focus({ preventScroll: true });
