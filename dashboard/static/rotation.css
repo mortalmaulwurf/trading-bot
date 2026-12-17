@@ -88,6 +88,24 @@
   font-size: 12px;
   margin-bottom: 12px;
 }
+.sector-insight {
+  border-left: 3px solid var(--phase);
+  border-radius: 0 10px 10px 0;
+  background: color-mix(in srgb, var(--phase) 7%, var(--card));
+  padding: 12px 14px;
+  font-size: 14px;
+  line-height: 1.5;
+  scroll-margin-block: 12px;
+}
+.sector-insight strong {
+  color: var(--phase);
+}
+.sector-insight p {
+  margin: 4px 0 0;
+}
+.sector-insight button {
+  display: none;
+}
 .sector-ranks .section {
   margin-bottom: 12px;
 }
@@ -171,6 +189,12 @@
   }
   .rotation-plot {
     min-height: 450px;
+  }
+  .sector-insight button {
+    display: block;
+    padding: 12px 0 4px;
+    color: var(--green);
+    font-weight: 600;
   }
 }
 @media (max-width: 520px) {

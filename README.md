@@ -509,6 +509,8 @@ Die Sektorrotation vergleicht zwei aufeinanderfolgende Zeiträume mit je 21 geme
 
 Unter „Sektoren“ zeigt die waagerechte Achse den aktuellen Vorsprung vor SPY, die senkrechte Achse seine Veränderung. Die Rangliste sortiert nach Vorsprung. Ein Klick auf eine Zahl oder einen Sektor zeigt dessen Bewegung in Schritten von fünf Handelstagen und bis zu drei Aktien. Passende Kandidaten stehen zuerst. Die weiteren Werte sind nach Drei-Monats-Rendite sortiert und mit „Nur beobachten“ gekennzeichnet.
 
+Die Einschätzung direkt unter dem Diagramm erklärt den letzten Pfeil. Sie vergleicht den zuletzt gemessenen 21-Tage-Vorsprung und seine Dynamik mit den Werten vor fünf Handelstagen. So kann ein Sektor weiterhin „Führend“ sein, obwohl sein Vorsprung zuletzt geschrumpft ist. Für diesen Vergleich sind mindestens 48 gemeinsame Schlusskurse nötig.
+
 | Phase | Lage gegenüber SPY | Entwicklung |
 | --- | --- | --- |
 | Führend | davor | Vorsprung wächst |

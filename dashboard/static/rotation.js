@@ -14,6 +14,32 @@ function rotationCaption(value) {
   return `${value.phase} · zuletzt ${pointsLabel(value.lead)} Pp.<br>Vorher ${pointsLabel(value.lead - value.change)} Pp.`;
 }
 
+// The quadrant compares two 21-session periods. The last arrow compares two snapshots five sessions apart.
+function sectorInsight(value) {
+  if (!value) return "Für den Vergleich mit SPY fehlen aktuelle gemeinsame Kurse.";
+  const { lead, change, path } = value;
+  const gap = Math.abs(lead).toFixed(2).replace(".", ",");
+  const position =
+    lead === 0 ? "gleichauf mit SPY" : `${gap} Prozentpunkte ${lead > 0 ? "vor" : "hinter"} SPY`;
+  const current = `Über 21 Handelstage liegt der Sektor ${position}.`;
+  if (path.length < 2) return current + " Für den letzten Pfeil fehlen ältere Kurse.";
+
+  const [previousLead, previousChange] = path.at(-2);
+  let movement;
+  if (lead === previousLead) movement = "ist der Abstand zu SPY gleich geblieben";
+  else if (lead === 0) movement = "hat der Sektor mit SPY gleichgezogen";
+  else if (lead > 0 && previousLead <= 0) movement = "hat der Sektor SPY überholt";
+  else if (lead < 0 && previousLead >= 0) movement = "ist der Sektor hinter SPY zurückgefallen";
+  else if (lead > 0)
+    movement = lead > previousLead ? "ist der Vorsprung gewachsen" : "ist der Vorsprung geschrumpft";
+  else movement = lead > previousLead ? "ist der Rückstand geschrumpft" : "ist der Rückstand gewachsen";
+  const momentum =
+    change === previousChange ? "blieb gleich" : change > previousChange ? "nahm zu" : "ließ nach";
+  return `${current} Seit dem Messpunkt vor 5 Handelstagen ${movement}. Die Dynamik ${momentum}.`;
+}
+
+if (typeof module !== "undefined") module.exports = { sectorInsight };
+
 // Keep the plotted values fixed and move only overlapping rank labels.
 function spaceRanks(plot) {
   const buttons = [...plot.querySelectorAll("button")];
@@ -48,9 +74,10 @@ function spaceRanks(plot) {
   }
 }
 
-const plotResize = new ResizeObserver(([entry]) => spaceRanks(entry.target));
+let plotResize;
 let focusedSector;
 function rotationBoard(etfs, values) {
+  plotResize ??= new ResizeObserver(([entry]) => spaceRanks(entry.target));
   plotResize.disconnect();
   const panel = $("#rotation-board");
   const lead = (a) => values[a.symbol]?.lead ?? -Infinity;
@@ -64,7 +91,7 @@ function rotationBoard(etfs, values) {
   const x = (n) => 50 + (42 * n) / xMax;
   const y = (n) => 50 - (37 * n) / yMax;
   panel.innerHTML = `
-    <p class="rotation-intro">Rechts liegen Sektoren, die besser liefen als SPY. Oben stehen Sektoren, die ihren Vorsprung ausbauen oder aufholen. Wähle einen Sektor im Diagramm oder in der Rangliste.</p>
+    <p class="rotation-intro">Rechts liegen Sektoren, die besser liefen als SPY. Oben stehen Sektoren, die ihren Vorsprung ausbauen oder aufholen. Wähle eine Zahl oder einen Sektor. Jeder Pfeil zeigt einen Schritt von 5 Handelstagen.</p>
     <div class="rotation-layout">
       <section class="panel rotation-plot">
         <div class="section"><h2>Stärke und Dynamik</h2><small id="trail-name"></small></div>
@@ -81,7 +108,11 @@ function rotationBoard(etfs, values) {
             .join("")}
         </div>
         <div class="section rotation-axis"><span>Hinter SPY</span><span>0</span><span>Vor SPY</span></div>
-        <small id="trail-info"></small>
+        <div class="sector-insight" aria-live="polite" aria-atomic="true">
+          <strong id="insight-title"></strong>
+          <p id="trail-info"></p>
+          <button type="button" data-show-stocks>Aktien im Sektor ansehen ↓</button>
+        </div>
       </section>
       <section class="panel sector-ranks"><div class="section"><h2>Rangliste</h2><small>Vorsprung in Pp.</small></div>
       ${ordered
@@ -103,12 +134,9 @@ function rotationBoard(etfs, values) {
     const r = values[symbol];
     const path = r?.path ?? [];
     $("#trail-name").textContent = a.name + " · 21 Handelstage";
-    $("#trail-info").textContent =
-      path.length > 1
-        ? "Die Pfeile zeigen die Bewegung von " + symbol + " in Schritten von 5 Handelstagen."
-        : path.length
-          ? "Für eine Bewegungsspur fehlen ältere Kurse."
-          : "Für den Vergleich fehlen aktuelle gemeinsame Kurse.";
+    $(".sector-insight").style.setProperty("--phase", phaseColor(r?.phase));
+    $("#insight-title").textContent = a.name + " · " + (r?.phase ?? "Offen");
+    $("#trail-info").textContent = sectorInsight(r);
     const coords = path.map(([u, v]) => [x(u), y(v)]);
     const trail = $("#trails");
     trail.innerHTML =
@@ -140,12 +168,14 @@ function rotationBoard(etfs, values) {
   }
   plotResize.observe($(".quadrants"));
   panel.onclick = (e) => {
+    if (e.target.closest("[data-show-stocks]")) {
+      $(".sector-detail").scrollIntoView({ block: "start" });
+      return;
+    }
     const button = e.target.closest("[data-sector]");
     if (!button) return;
     select(button.dataset.sector);
-    const detail = $(".sector-detail");
-    if (matchMedia("(max-width: 950px)").matches && detail.getBoundingClientRect().bottom > innerHeight)
-      detail.scrollIntoView({ block: "nearest" });
+    if (matchMedia("(max-width: 950px)").matches) $(".sector-insight").scrollIntoView({ block: "nearest" });
   };
   select(focusedSector);
 }
