@@ -1,10 +1,9 @@
 """Optionale Morgen- und Sektorberichte nach dem stündlichen Scan."""
 
-import os
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from . import alerts
+from . import alerts, preferences
 from .rotation import current, rotations, weekly_report
 
 
@@ -79,16 +78,9 @@ def deliver(db, assets, quotes, now=None):
     local = (now or datetime.now(ZoneInfo("Europe/Berlin"))).astimezone(
         ZoneInfo("Europe/Berlin")
     )
-    weekly = (
-        local.weekday() == 6
-        and 17 <= local.hour < 21
-        and os.getenv("WEEKLY_ROTATION") == "1"
-    )
-    morning = (
-        local.weekday() < 5
-        and 7 <= local.hour < 10
-        and os.getenv("MORNING_REPORT") == "1"
-    )
+    channels = preferences.read(db)
+    weekly = local.weekday() == 6 and 17 <= local.hour < 21 and channels["weekly"]
+    morning = local.weekday() < 5 and 7 <= local.hour < 10 and channels["morning"]
     if not (weekly or morning):
         return
     today = local.date()

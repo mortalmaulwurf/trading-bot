@@ -12,6 +12,8 @@ from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from py_vapid import Vapid
 from pywebpush import WebPushException, webpush
 
+from . import preferences
+
 logger = logging.getLogger(__name__)
 MAX_SUBSCRIPTIONS = 10
 SITE_URL = os.getenv("SITE_URL", "https://knacs-marktradar.synology.me")
@@ -100,7 +102,8 @@ def deliver(db: sqlite3.Connection, data_dir: Path, symbols) -> int:
     for rowid, symbol, kind, text in rows:
         if symbol not in symbols:
             continue
-        for endpoint, p256dh, auth in subscriptions:
+        active = preferences.read(db).get("push_" + kind, True)
+        for endpoint, p256dh, auth in (subscriptions if active else []):
             try:
                 webpush(
                     subscription_info={

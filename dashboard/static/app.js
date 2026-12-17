@@ -526,11 +526,33 @@ function sectorsView() {
   rotationBoard(etfs, data.rotation ?? {});
 }
 
+let savingChannel = false;
 function alertsView() {
-  const labels = { local: "Lokal", pending: "Versand ausstehend", history: "Historisch", sent: "Gesendet" };
+  const labels = {
+    local: "Ohne Telegram",
+    pending: "Telegram ausstehend",
+    history: "Historisch",
+    sent: "Telegram gesendet",
+  };
+  function toggle(key, name) {
+    const mobile = key.startsWith("push_");
+    const available = mobile ? data.devices > 0 : data.telegram;
+    const on = available && data.channels?.[key];
+    return `<button role="switch" aria-label="${name}" aria-checked="${!!on}" data-channel="${key}" ${available ? "" : "disabled"}></button>`;
+  }
+  const row = (title, key) =>
+    `<span>${title}</span>${toggle("push_" + key, "Push · " + title)}${toggle("telegram_" + key, "Telegram · " + title)}`;
   $("#view").innerHTML = `<section class="panel log">
-      <div class="section"><h2>Telegram</h2><span class="pill ${data.telegram ? "success" : ""}">${data.telegram ? "Konfiguriert" : "Inaktiv"}</span></div>
-      <p>${data.telegram ? "Neue Alarme werden an den konfigurierten Chat gesendet." : "Telegram ist ausgeschaltet. Für Telegram hinterlegst du Bot-Token und Chat-ID auf dem NAS."} Die Auswertung erfolgt nach Börsenschluss. Es werden keine Orders platziert.</p>
+      <h2>Einstellungen</h2>
+      <p>Die Auswahl gilt für die gesamte NAS. Alle Signale bleiben hier sichtbar.</p>
+      <div class="channels" role="group" aria-label="Benachrichtigungen">
+        <strong>Signal</strong><strong>Push</strong><strong>Telegram</strong>
+        ${row("Zone erreicht", "zone")}${row("Umkehr bestätigt", "confirmed")}
+        <span>Morgenbericht</span><span>–</span>${toggle("morning", "Telegram · Morgenbericht")}
+        <span>Sonntagsbericht</span><span>–</span>${toggle("weekly", "Telegram · Sonntagsbericht")}
+      </div>
+      <small id="save-status" role="status"></small>
+      <p>${data.devices ? "Registrierte Push-Geräte · " + data.devices + "." : "Push über die Glocke auf dem iPhone einrichten."} ${data.telegram ? "Telegram für NAS-Updates bleibt unabhängig." : "Telegram ist auf der NAS nicht eingerichtet."}</p>
       <div class="section"><h3>Letzte Signale</h3><select aria-label="Alarmtyp" id="kind"><option value="">Alle Signale</option><option value="zone">Zone erreicht</option><option value="confirmed">Umkehr bestätigt</option></select></div>
       <div id="events"></div></section>`;
   const update = () => {
@@ -542,6 +564,32 @@ function alertsView() {
             `<button class="event" data-open="${escapeText(e.symbol)}"><span>${escapeText(e.text)}</span><small>${labels[e.status]}</small></button>`,
         )
         .join("") || '<p class="empty">Keine passenden Alarme vorhanden.</p>';
+  };
+  $(".channels").onclick = async (e) => {
+    const button = e.target.closest("[data-channel]");
+    if (!button || savingChannel || button.disabled) return;
+    savingChannel = true;
+    const name = button.dataset.channel;
+    const active = button.getAttribute("aria-checked") !== "true";
+    const status = $("#save-status");
+    status.textContent = "Speichert …";
+    try {
+      const result = await fetch("/api/notifications", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, active }),
+      });
+      if (!result.ok) throw Error();
+      data.channels = await result.json();
+      document
+        .querySelectorAll("[data-channel]:enabled")
+        .forEach((b) => b.setAttribute("aria-checked", data.channels[b.dataset.channel]));
+      status.textContent = "Auf der NAS gespeichert";
+    } catch {
+      status.textContent = "Speichern fehlgeschlagen. Bitte erneut versuchen.";
+    } finally {
+      savingChannel = false;
+    }
   };
   $("#kind").onchange = update;
   update();
@@ -741,7 +789,7 @@ async function load() {
     const response = await fetch("/api/dashboard", { cache: "no-store" });
     if (!response.ok) throw Error();
     const next = await response.json();
-    if ($(".calculator[open], dialog[open]")) return setTimeout(load, 15000);
+    if (savingChannel || $(".calculator[open], dialog[open]")) return setTimeout(load, 15000);
     const uiVersion = $('meta[name="ui-version"]')?.content;
     if (uiVersion && next.ui_version && next.ui_version !== uiVersion) {
       location.reload();
@@ -757,6 +805,8 @@ async function load() {
     if (
       disconnected ||
       !data ||
+      next.devices !== data.devices ||
+      JSON.stringify(next.channels) !== JSON.stringify(data.channels) ||
       next.updated !== data.updated ||
       next.busy ||
       data.busy ||

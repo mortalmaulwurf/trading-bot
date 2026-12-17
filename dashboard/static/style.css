@@ -1415,3 +1415,30 @@ dd {
 }
 .intraday-tag {color:var(--green);font-size:13px;font-weight:600;white-space:nowrap;}
 .day-summary {border-top:1px solid var(--stroke);padding-top:14px;gap:6px;flex-wrap:wrap;font-size:13px;margin-bottom:6px;}
+
+.channels {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  justify-items: center;
+  column-gap: clamp(8px, 4vw, 42px);
+  font-size: 14px;
+}
+.channels > :nth-child(3n + 1) { justify-self: start; }
+.channels strong { color: var(--muted); font-size: 12px; padding-bottom: 6px; }
+.channels button {
+  width: 44px;
+  height: 44px;
+  position: relative;
+}
+.channels button::before, .channels button::after {
+  content: "";
+  position: absolute;
+  border-radius: 20px;
+}
+.channels button::before { inset: 10px 1px; background: var(--muted); }
+.channels button::after { inset: 13px auto 13px 4px; width: 18px; background: var(--card); }
+.channels button[aria-checked=true]::before { background: var(--green); }
+.channels button[aria-checked=true]::after { left: 22px; }
+.channels button:disabled { opacity: .4; cursor: default; }
+#save-status { display: block; min-height: 20px; color: var(--muted); }

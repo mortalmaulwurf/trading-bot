@@ -5,6 +5,8 @@ import json
 import os
 import sqlite3
 
+from . import preferences
+
 
 def enabled():
     return bool(os.getenv("TELEGRAM_BOT_TOKEN") and os.getenv("TELEGRAM_CHAT_ID"))
@@ -63,11 +65,13 @@ def record(db, asset, data, events):
     last = db.execute("SELECT day FROM snapshots WHERE symbol=?", (symbol,)).fetchone()
     if last and data["day"] < last[0]:
         raise ValueError("Veraltete Daten")
+    channels = preferences.read(db)
     with db:
         for event in events:
             # Beim Erststart nur die jüngste Kerze melden, ältere Signale als Historie zeigen.
             fresh = event["day"] > last[0] if last else event["day"] == data["day"]
-            status = ("pending" if enabled() else "local") if fresh else "history"
+            notify = enabled() and channels.get("telegram_" + event["kind"], True)
+            status = ("pending" if notify else "local") if fresh else "history"
             db.execute(
                 "INSERT OR IGNORE INTO alerts VALUES(?,?,?,?,?)",
                 (symbol, event["day"], event["kind"], message(asset, event), status),
@@ -81,10 +85,14 @@ def record(db, asset, data, events):
 def deliver(db, symbols):
     if not enabled():
         return
-    for rowid, symbol, text in db.execute(
-        "SELECT rowid, symbol, text FROM alerts WHERE status='pending' ORDER BY day"
+    for rowid, symbol, kind, text in db.execute(
+        "SELECT rowid, symbol, kind, text FROM alerts WHERE status='pending' ORDER BY day"
     ).fetchall():
         if symbol not in symbols:
+            continue
+        if not preferences.read(db).get("telegram_" + kind, True):
+            with db:
+                db.execute("UPDATE alerts SET status='local' WHERE rowid=?", (rowid,))
             continue
         if not send(text):
             break  # Beim nächsten Durchlauf erneut versuchen.

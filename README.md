@@ -520,23 +520,19 @@ Die Einschätzung direkt unter dem Diagramm erklärt den letzten Pfeil. Sie verg
 
 Auf den Achsen gilt „Neutral“. Für eine Einordnung braucht es mindestens 43 gemeinsame Schlusskurse mit demselben aktuellen Enddatum. Bei fehlenden Daten bleibt der Sektor in der Rangliste mit „Offen“ sichtbar. Relative Stärke sagt nichts darüber aus, ob der Kurs absolut gestiegen ist. Dafür gibt es weiter unten die Heatmap über drei Monate.
 
-### Optionale Telegram-Berichte
+### Alarme und Benachrichtigungen
 
-**Sektorbericht am Sonntag** · Standardmäßig aus. Mit `WEEKLY_ROTATION=1` in der Projektdatei `.env` sendet der erste erfolgreiche Scan sonntags zwischen 17 Uhr und vor 21 Uhr Berliner Zeit die Sektorrangliste mit Vorsprung und Phase. Der Bericht erfordert eingerichtetes Telegram und mindestens einen gültigen Sektorvergleich. Nach erfolgreichem Versand verhindert ein Eintrag in SQLite einen weiteren Versand am selben Tag.
+Unter **Alarme → Einstellungen** schaltest du „Zone erreicht“ und „Umkehr bestätigt“ jeweils für Push und Telegram getrennt ein oder aus. Die Schalter gelten für alle Geräte und werden sofort in SQLite gespeichert. Alle Nutzer mit Zugriff auf das Dashboard können sie ändern. Zugriff auf das eigene Heimnetz oder VPN beschränken.
 
-Das NAS-Update-Skript behält die lokale `compose.yaml` und `.env`. Bei bestehenden Installationen für den Sonntagsbericht einmalig unter `services.dashboard.environment` die Zeile `WEEKLY_ROTATION: ${WEEKLY_ROTATION:-0}` ergänzen. Nach dem Update und der Änderung beider Dateien den Container im laufenden Projektordner neu erstellen. Das Datenvolume bleibt erhalten.
+Beim ersten Start dieser Version bleiben Push-Signale aktiv. Ist schon ein Gerät registriert, starten beide Telegram-Signale ausgeschaltet. Eine Registrierung garantiert keine Zustellung. Prüfe über die Glocke die Berechtigung und die Beispielmeldung. Ohne registriertes Gerät bleiben Telegram-Signale zunächst eingeschaltet. Spätere Änderungen der Gerätezahl ändern die Auswahl nicht. Das lokale Signalprotokoll und die Telegram-Meldungen des NAS-Update-Skripts bleiben unabhängig.
 
-```sh
-cd /volume1/docker/marktradar
-sudo docker compose -p marktradar config --quiet &&
-sudo docker compose -p marktradar up -d --force-recreate --no-build dashboard
-```
+Telegram benötigt weiterhin die Zugangsdaten aus der Umgebung. Morgen- und Sonntagsbericht lassen sich separat schalten. Die Umgebungsvariablen `MORNING_REPORT` und `WEEKLY_ROTATION` liefern nur die Vorgaben, bis der jeweilige Schalter erstmals gespeichert wird. Standardmäßig sind beide Berichte aus.
+
+**Sonntagsbericht** · Der erste Scan mit gültigem Vergleich sonntags zwischen 17 Uhr und vor 21 Uhr Berliner Zeit sendet die Sektorrangliste mit Vorsprung und Phase.
 
 **Morgenbericht**
 
-Für den Versand in der Projektdatei `.env` zusätzlich `MORNING_REPORT=1` setzen. Die vorhandenen Telegram-Umgebungsvariablen bleiben erforderlich. Nach dem Update im Synology Container Manager das Compose-Projekt neu bauen und mit aktualisierter Umgebung neu erstellen. Per Shell im Projektordner geht das mit `docker compose up -d --build`. Das Datenvolume behalten.
-
-Montag bis Freitag (auch an Feiertagen) beim ersten abgeschlossenen Scan ab 07 Uhr und vor 10 Uhr Berliner Zeit sendet das Dashboard Marktampel und bis zu fünf Aktien mit Zonenabstand und relativem Volumen. Ein erfolgreicher Versand wird in SQLite vermerkt. Bei Fehlern versucht es der nächste Scan im Zeitfenster erneut. Persönliche Browserdaten werden nicht übertragen. Mit `MORNING_REPORT=0` bleibt der Bericht aus, die bisherigen Einzelalarme laufen wie gewohnt weiter.
+Montag bis Freitag (auch an Feiertagen) beim ersten abgeschlossenen Scan ab 07 Uhr und vor 10 Uhr Berliner Zeit sendet das Dashboard Marktampel und bis zu fünf Aktien mit Zonenabstand und relativem Volumen. Ein erfolgreicher Versand wird in SQLite vermerkt. Bei Fehlern versucht es der nächste Scan im Zeitfenster erneut. Persönliche Browserdaten werden nicht übertragen.
 
 ### Darstellung, Stundencharts und iPhone-Mitteilungen
 

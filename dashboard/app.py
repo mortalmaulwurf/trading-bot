@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field
 
 from src.data_fetcher import fetch_daily
 
-from . import alerts, briefing, intraday, push, rotation
+from . import alerts, briefing, intraday, preferences, push, rotation
 from .market import ROOT, completed, fx_rates, watchlists
 from .sizing import Sizing, trade
 from .strategy import analyze
@@ -58,6 +58,7 @@ class Scanner:
         with closing(sqlite3.connect(self.path)) as db:
             alerts.init(db)
             push.init(db)
+            preferences.initialize(db)
             self.events = alerts.history(db, self.assets)
             for symbol, data in db.execute("SELECT symbol, data FROM snapshots"):
                 if symbol not in self.assets:
@@ -130,6 +131,9 @@ async def health():
 @app.get("/api/dashboard")
 async def dashboard():
     scanner = app.state.scanner
+    with closing(sqlite3.connect(scanner.path)) as db:
+        channels = preferences.read(db)
+        devices = db.execute("SELECT COUNT(*) FROM push_subscriptions").fetchone()[0]
     assets = [
         {**asset, **scanner.quotes.get(s, {})} for s, asset in scanner.assets.items()
     ]
@@ -139,12 +143,26 @@ async def dashboard():
         "sizing": asdict(scanner.sizing),
         "events": scanner.events,
         "telegram": alerts.enabled(),
+        "channels": channels,
+        "devices": devices,
         "updated": scanner.updated,
         "ui_version": UI_VERSION,
         "version": os.getenv("MARKTRADAR_VERSION", ""),
         "busy": scanner.busy,
         "failed": scanner.failed,
     }
+
+
+class ChannelSetting(BaseModel):
+    name: Literal["telegram_zone", "telegram_confirmed", "push_zone", "push_confirmed", "morning", "weekly"]
+    active: bool = Field(strict=True)
+
+
+@app.put("/api/notifications")
+def change_channel(setting: ChannelSetting):
+    with closing(sqlite3.connect(app.state.scanner.path)) as db:
+        preferences.save(db, setting.name, setting.active)
+        return preferences.read(db)
 
 
 class Certificate(BaseModel):
