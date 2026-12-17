@@ -1,20 +1,11 @@
-"""Optionaler Morgenbericht nach dem stündlichen Scan."""
+"""Optionale Morgen- und Sektorberichte nach dem stündlichen Scan."""
 
 import os
-from datetime import date, datetime
+from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from . import alerts
-
-
-def current(asset, today):
-    return (
-        asset.get("day")
-        and not asset.get("error")
-        and not asset.get("cached")
-        and 0 <= (today - date.fromisoformat(asset["day"])).days <= 4
-        and (asset.get("price") or 0) > 0
-    )
+from .rotation import current, rotations, weekly_report
 
 
 def stage(a):
@@ -55,6 +46,16 @@ def report(assets, today):
             a["symbol"],
         )
     )
+    # Erst die bisherige Auswahl festlegen, dann innerhalb gleicher Signal- und Trendstufen sortieren.
+    sectors = rotations(assets, today)
+    picks = sorted(
+        stocks[:5],
+        key=lambda a: (
+            -stage(a),
+            not a.get("trend"),
+            -sectors.get(a.get("etf"), {}).get("bonus", 0),
+        ),
+    )
     lines = [
         f"Morgenbericht · {today:%d.%m.%Y}",
         f"Marktampel SPY · {light}",
@@ -62,7 +63,7 @@ def report(assets, today):
         "Top 5 zur Beobachtung",
     ]
     labels = ["Nahe Zone", "Zone berührt", "Umkehrkerze", "Bestätigt"]
-    for a in stocks[:5]:
+    for a in picks:
         volume = f"{a['ratio']:.1f}× Ø" if a.get("ratio") is not None else "–"
         lines.append(
             f"{a['symbol']} · {labels[stage(a)]} · Abstand {a['distance']:+.2f} % · Volumen {volume}"
@@ -73,12 +74,22 @@ def report(assets, today):
 
 
 def deliver(db, assets, quotes, now=None):
-    if os.getenv("MORNING_REPORT") != "1" or not alerts.enabled():
+    if not alerts.enabled():
         return
     local = (now or datetime.now(ZoneInfo("Europe/Berlin"))).astimezone(
         ZoneInfo("Europe/Berlin")
     )
-    if local.weekday() >= 5 or not 7 <= local.hour < 10:
+    weekly = (
+        local.weekday() == 6
+        and 17 <= local.hour < 21
+        and os.getenv("WEEKLY_ROTATION") == "1"
+    )
+    morning = (
+        local.weekday() < 5
+        and 7 <= local.hour < 10
+        and os.getenv("MORNING_REPORT") == "1"
+    )
+    if not (weekly or morning):
         return
     today = local.date()
     with db:
@@ -88,5 +99,6 @@ def deliver(db, assets, quotes, now=None):
         ).fetchone():
             return
         rows = [{**asset, **quotes.get(s, {})} for s, asset in assets.items()]
-        if alerts.send(report(rows, today)):
+        text = weekly_report(rows, today) if weekly else report(rows, today)
+        if text and alerts.send(text):
             db.execute("INSERT INTO briefings VALUES (?)", (today.isoformat(),))

@@ -495,6 +495,8 @@ Die Marktampel beschreibt den US-Markt anhand von SPY. Grün bedeutet, dass SPY 
 
 Die Top 5 dienen zur Beobachtung, unabhängig von Ampelfarbe und Tabellenfiltern. Das Ziel (POC) muss über dem Schlusskurs liegen und der Schlusskurs mindestens auf Höhe der Zonenunterkante. Die Reihenfolge ist bestätigte Umkehr, Umkehrkerze, Zonenkontakt, dann Nähe zur Zone (höchstens 3 % Abstand zur Oberkante). Innerhalb einer Stufe zählen zuerst der Trend, dann der absolute Abstand zur Oberkante und schließlich das relative Volumen. Ein Klick öffnet den Tageschart und setzt die Tabellenfilter zurück.
 
+Die Sektorrotation beeinflusst nur die Reihenfolge **innerhalb der bereits ausgewählten fünf Aktien**. Bei gleicher Signalstufe und gleichem Trendstatus rücken Aktien aus Sektoren mit verbesserter relativer Stärke nach vorn. Das gilt auch im Morgenbericht. Ein schwacher Sektor oder fehlende Vergleichsdaten schließen keine Aktie aus. „Weitere Treffer“ zeigt alle übrigen passenden Aktien. Die Regeln für Zonen- und Bestätigungsalarme bleiben unverändert.
+
 Beide Anzeigen schließen fehlerhafte, als Cache markierte und über vier Kalendertage alte Kurse aus. Die Auswahl kann weniger als fünf Aktien enthalten. Sie löst keine zusätzlichen Telegram-Nachrichten oder Orders aus. Tests der Auswahl mit `node --test tests/ranking.test.js`. Auf der NAS ist kein Node.js nötig.
 
 ### Favoriten, Tagebuch und Sektorrotation
@@ -505,7 +507,30 @@ Favoriten und Tagebuch liegen im lokalen Browserspeicher je Geräteprofil und Ad
 
 Die Sektorrotation vergleicht zwei aufeinanderfolgende Zeiträume mit je 21 gemeinsamen Handelstagen. Angezeigt wird die ETF-Rendite minus SPY-Rendite in Prozentpunkten. Ein Anstieg von −5 auf −2 bedeutet, dass der Sektor aufholt, obwohl er noch hinter SPY liegt.
 
-### Optionaler Telegram-Morgenbericht
+Unter „Sektoren“ zeigt die waagerechte Achse den aktuellen Vorsprung vor SPY, die senkrechte Achse seine Veränderung. Die Rangliste sortiert nach Vorsprung. Ein Klick auf eine Zahl oder einen Sektor zeigt dessen Bewegung in Schritten von fünf Handelstagen und bis zu drei Aktien. Passende Kandidaten stehen zuerst. Die weiteren Werte sind nach Drei-Monats-Rendite sortiert und mit „Nur beobachten“ gekennzeichnet.
+
+| Phase | Lage gegenüber SPY | Entwicklung |
+| --- | --- | --- |
+| Führend | davor | Vorsprung wächst |
+| Nachlassend | davor | Vorsprung schrumpft |
+| Aufholend | dahinter | Rückstand schrumpft |
+| Schwach | dahinter | Rückstand wächst |
+
+Auf den Achsen gilt „Neutral“. Für eine Einordnung braucht es mindestens 43 gemeinsame Schlusskurse mit demselben aktuellen Enddatum. Bei fehlenden Daten bleibt der Sektor in der Rangliste mit „Offen“ sichtbar. Relative Stärke sagt nichts darüber aus, ob der Kurs absolut gestiegen ist. Dafür gibt es weiter unten die Heatmap über drei Monate.
+
+### Optionale Telegram-Berichte
+
+**Sektorbericht am Sonntag** · Standardmäßig aus. Mit `WEEKLY_ROTATION=1` in der Projektdatei `.env` sendet der erste erfolgreiche Scan sonntags zwischen 17 Uhr und vor 21 Uhr Berliner Zeit die Sektorrangliste mit Vorsprung und Phase. Der Bericht erfordert eingerichtetes Telegram und mindestens einen gültigen Sektorvergleich. Nach erfolgreichem Versand verhindert ein Eintrag in SQLite einen weiteren Versand am selben Tag.
+
+Das NAS-Update-Skript behält die lokale `compose.yaml` und `.env`. Bei bestehenden Installationen für den Sonntagsbericht einmalig unter `services.dashboard.environment` die Zeile `WEEKLY_ROTATION: ${WEEKLY_ROTATION:-0}` ergänzen. Nach dem Update und der Änderung beider Dateien den Container im laufenden Projektordner neu erstellen. Das Datenvolume bleibt erhalten.
+
+```sh
+cd /volume1/docker/marktradar
+sudo docker compose -p marktradar config --quiet &&
+sudo docker compose -p marktradar up -d --force-recreate --no-build dashboard
+```
+
+**Morgenbericht**
 
 Für den Versand in der Projektdatei `.env` zusätzlich `MORNING_REPORT=1` setzen. Die vorhandenen Telegram-Umgebungsvariablen bleiben erforderlich. Nach dem Update im Synology Container Manager das Compose-Projekt neu bauen und mit aktualisierter Umgebung neu erstellen. Per Shell im Projektordner geht das mit `docker compose up -d --build`. Das Datenvolume behalten.
 

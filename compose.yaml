@@ -9,6 +9,7 @@ services:
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
       MORNING_REPORT: ${MORNING_REPORT:-0}
+      WEEKLY_ROTATION: ${WEEKLY_ROTATION:-0}
     volumes:
       - dashboard-data:/data
       - ./config/dashboard.yaml:/app/config/dashboard.yaml:ro

@@ -1,0 +1,201 @@
+.rotation-intro {
+  color: var(--muted);
+  max-width: 96ch;
+  margin: 12px 0 20px;
+}
+.rotation-layout {
+  display: grid;
+  grid-template-columns: 1.22fr 1fr;
+  gap: 16px;
+}
+#rotation-board .panel {
+  padding: 20px;
+  min-width: 0;
+}
+#rotation-board .section {
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.rotation-plot {
+  display: flex;
+  flex-direction: column;
+}
+.quadrants {
+  flex: 1;
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1px;
+  min-height: 320px;
+  background: var(--stroke);
+  border-radius: 12px;
+  overflow: hidden;
+  margin: 16px 0 6px;
+}
+.quadrants span {
+  font-weight: 600;
+  color: var(--phase);
+  background: color-mix(in srgb, var(--phase) 8%, var(--card));
+  padding: 12px;
+  display: flex;
+}
+.quadrants span:nth-child(even) {
+  justify-content: end;
+}
+.quadrants span:nth-child(n + 3) {
+  align-items: end;
+}
+.quadrants svg {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.quadrants button {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  width: 28px;
+  height: 28px;
+  font-size: 12px;
+  font-weight: bold;
+  background: var(--phase);
+  color: var(--bg);
+  border: 2px solid var(--card);
+}
+.quadrants button::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform-origin: left center;
+  transform: rotate(var(--angle));
+  width: var(--length, 0);
+  height: 2px;
+  background: linear-gradient(to right, transparent 12px, var(--phase) 12px);
+  pointer-events: none;
+}
+.quadrants button:is(:hover, :focus-visible, [aria-pressed="true"]) {
+  color: var(--bg);
+  box-shadow: 0 0 0 2px var(--ink);
+  z-index: 1;
+}
+.quadrants button:focus-visible {
+  z-index: 2;
+}
+.rotation-axis {
+  color: var(--muted);
+  font-size: 12px;
+  margin-bottom: 12px;
+}
+.sector-ranks .section {
+  margin-bottom: 12px;
+}
+.sector-ranks button {
+  display: grid;
+  width: 100%;
+  grid-template-columns: 26px 1fr auto 55px;
+  gap: 8px;
+  align-items: center;
+  text-align: left;
+  padding: 8px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.sector-ranks b {
+  background: color-mix(in srgb, var(--phase) 15%, var(--card));
+  color: var(--phase);
+  text-align: center;
+  line-height: 24px;
+  border-radius: 50%;
+}
+.sector-ranks button span:last-of-type {
+  color: var(--phase);
+  font-size: 12px;
+}
+.sector-ranks strong {
+  text-align: right;
+}
+.sector-ranks button:is(:hover, [aria-pressed="true"]) {
+  background: var(--bg);
+  box-shadow: inset 3px 0 var(--phase);
+}
+.sector-detail {
+  margin: 16px 0;
+}
+.sector-detail p {
+  margin: 8px 0 14px;
+  color: var(--muted);
+}
+.sector-detail .section button,
+#more-picks summary {
+  color: var(--green);
+  font-weight: 600;
+  cursor: pointer;
+}
+.watch-trio {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.watch-trio button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-radius: 10px;
+  background: var(--bg);
+  padding: 12px;
+  text-align: left;
+}
+.watch-trio button:hover {
+  background: var(--teal);
+}
+.watch-trio button span:last-child {
+  margin-left: auto;
+}
+.watch-trio small {
+  display: block;
+}
+#more-picks summary {
+  font-size: 13px;
+  margin: 12px 0 4px;
+}
+#rotation-board + h2 {
+  margin-top: 28px;
+}
+@media (max-width: 950px) {
+  .rotation-layout,
+  .watch-trio {
+    grid-template-columns: 1fr;
+  }
+  .rotation-plot {
+    min-height: 450px;
+  }
+}
+@media (max-width: 520px) {
+  #rotation-board .panel {
+    padding: 13px;
+  }
+  .sector-ranks button {
+    font-size: 12px;
+    padding: 8px 4px;
+    gap: 4px;
+    grid-template-columns: 24px 1fr auto 42px;
+  }
+  .sector-ranks button span:last-of-type {
+    font-size: 11px;
+  }
+  .sector-ranks button span {
+    overflow-wrap: anywhere;
+  }
+  .quadrants span {
+    font-size: 12px;
+    padding: 8px;
+  }
+  .quadrants button {
+    width: 23px;
+    height: 23px;
+    font-size: 11px;
+  }
+}

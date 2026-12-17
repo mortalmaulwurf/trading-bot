@@ -74,7 +74,7 @@ const terms = {
   Marktampel:
     "SPY bildet den US-Markt ab. Grün, wenn er über dem 200-Tage-Durchschnitt liegt und der 50-Tage-Durchschnitt gegenüber dem Vortag steigt. Gelb, wenn nur die erste Bedingung gilt. Sonst rot.",
   "Top 5":
-    "Beobachtungsliste aus allen Aktien mit Ziel über dem Kurs und Schluss ab der Zonenunterkante. Zuerst bestätigte Umkehr, dann Umkehrkerze, Zonenkontakt und bis 3 % Abstand. Danach zählen Trend, Nähe zur Oberkante und relatives Volumen. Kein Kaufsignal.",
+    "Beobachtungsliste aus allen Aktien mit Ziel über dem Kurs und Schluss ab der Zonenunterkante. Zuerst bestätigte Umkehr, dann Umkehrkerze, Zonenkontakt und bis 3 % Abstand. Danach zählen Trend, Nähe zur Oberkante und relatives Volumen. Die Sektorrotation sortiert nur die bereits ausgewählten fünf Aktien bei gleichem Signal und Trend. Kein Kaufsignal.",
   Benchmark:
     "SPY bildet den US-Aktienindex S&P 500 ab. Verglichen wird die Kursänderung über jeweils 63 Handelstage in der Handelswährung, ohne Dividenden und Währungsumrechnung. Die Differenz steht in Prozentpunkten.",
   Sektorgruppen:
@@ -144,28 +144,27 @@ function styleTabs() {
 }
 const route = () =>
   ["sektoren", "alarme", "tagebuch"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "uebersicht";
+let expandedPicks = false;
 function shortlist() {
   const spy = benchmark();
   const [tone, label, reason] = marketLight(spy);
-  const picks = topStocks(list(1));
+  const now = Date.now();
+  const all = candidates(list(1), now);
+  const picks = topStocks(list(1), now, data.rotation);
+  const cards = (rows, start) =>
+    rows
+      .map((a, i) => {
+        const phase = data.rotation?.[a.etf]?.phase;
+        return `<button data-pick="${escapeText(a.symbol)}"><strong><span>${start + i}</span> ${escapeText(a.symbol)}</strong>${stageLabels[stage(a)]}<small>${pct(a.distance)} · ${a.trend ? "Trend ✓" : "Trend –"}</small>
+    <small>${escapeText(a.etf)} · ${phase || "offen"}</small></button>`;
+      })
+      .join("");
   return `<section class="panel shortlist">
     <div class="market">${hint("Marktampel")}<strong style="color:var(--${tone})">● ${label} ${tone === "muted" ? "" : "· " + dateLabel(spy.day)}</strong><small>${reason}</small></div>
     <div class="leaders"><div>${hint("Top 5")} · Aktien beobachten ${data.busy ? "· Aktualisierung läuft" : ""}</div>
-    <div class="picks">${
-      picks
-        .map((a, i) => {
-          const status = a.confirmed
-            ? "Bestätigt"
-            : a.pattern
-              ? "Umkehrkerze"
-              : a.inside
-                ? "Zone berührt"
-                : "Nahe Zone";
-          return `<button data-pick="${escapeText(a.symbol)}"><strong><span>${i + 1}</span> ${escapeText(a.symbol)}</strong>${status}<small>${pct(a.distance)} · ${a.trend ? "Trend ✓" : "Trend –"}</small></button>`;
-        })
-        .join("") ||
-      `<small>${data.busy ? "Kurse werden geprüft …" : "Keine passenden Aktien mit aktuellen Kursen."}</small>`
-    }</div></div></section>`;
+    <div class="picks">${cards(picks, 1) || `<small>${data.busy ? "Kurse werden geprüft …" : "Keine passenden Aktien mit aktuellen Kursen."}</small>`}</div>
+    ${all.length > 5 ? `<details id="more-picks" ${expandedPicks ? "open" : ""}><summary>${all.length - 5} weitere Treffer · alle Sektoren</summary><div class="picks">${cards(all.slice(5), 6)}</div></details>` : ""}
+    </div></section>`;
 }
 const intervals = [
   ["1h", "1 Stunde"],
@@ -201,6 +200,11 @@ function overview() {
         <div class="scroll"><div id="rows"></div></div>
       </section>
       <aside id="details"></aside></div>`;
+  const extras = $("#more-picks");
+  if (extras)
+    extras.ontoggle = () => {
+      if (extras.isConnected) expandedPicks = extras.open;
+    };
   $("#filter").value = filter;
   $("#query").oninput = (e) => {
     search = e.target.value;
@@ -496,11 +500,12 @@ document.addEventListener("submit", async (e) => {
 });
 
 function sectorsView() {
-  $("#view").innerHTML =
-    `<p class="intro">Kursänderung der Sektor-ETFs über 3 Monate. Zwischen −1 % und +1 % gilt der Verlauf als seitwärts.</p><p class="intro"><strong>Sektorrotation</strong> · Wie viel besser oder schlechter lief der ETF als SPY? Vergleich der letzten beiden Zeiträume mit je 21 gemeinsamen Handelstagen in Prozentpunkten (Pp.).</p>
-    ${styleTabs()}
-    <div class="heat">${list(0)
-      .filter((a) => !styleFilter || a.style === styleFilter)
+  const etfs = list(0).filter((a) => !styleFilter || a.style === styleFilter);
+  $("#view").innerHTML = `${styleTabs()}
+    <div id="rotation-board"></div>
+    <h2>Heatmap · 3 Monate</h2>
+    <p class="intro">Kursänderung der Sektor-ETFs. Zwischen −1 % und +1 % gilt der Verlauf als seitwärts.</p>
+    <div class="heat">${etfs
       .sort((a, b) => (b.performance ?? -Infinity) - (a.performance ?? -Infinity))
       .map((a) => {
         const n = a.performance,
@@ -515,9 +520,10 @@ function sectorsView() {
                 : "Der Sektor fällt.";
         return `<button class="panel tile" data-open="${escapeText(a.symbol)}" style="--wash:${flat ? "#8797ad" : n > 0 ? "var(--green)" : "var(--down)"};--amount:${flat ? 9 : Math.min(33, 10 + Math.abs(n) * 1.6)}%">
           <span class="section"><strong>${escapeText(a.name)}</strong><small>${escapeText(a.symbol)}</small></span>
-          <span class="change ${flat ? "" : color(n)}">${pct(n)}</span>${description}<div class="rotation">${rotation(a, benchmark())}</div><small class="tile-style">${escapeText(a.style)}</small></button>`;
+          <span class="change ${flat ? "" : color(n)}">${pct(n)}</span>${description}<div class="rotation">${rotationCaption(data.rotation?.[a.symbol])}</div><small class="tile-style">${escapeText(a.style)}</small></button>`;
       })
       .join("")}</div>`;
+  rotationBoard(etfs, data.rotation ?? {});
 }
 
 function alertsView() {
@@ -548,7 +554,7 @@ function render() {
   document.querySelectorAll("nav a").forEach((a) => a.classList.toggle("active", a.hash === "#" + page));
   $("h1").textContent = {
     uebersicht: "Marktübersicht",
-    sektoren: "Sektor-Heatmap",
+    sektoren: "Sektorrotation",
     alarme: "Alarme",
     tagebuch: "Trading-Journal",
   }[page];

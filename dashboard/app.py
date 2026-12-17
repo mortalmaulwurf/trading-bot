@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 
 from src.data_fetcher import fetch_daily
 
-from . import alerts, briefing, intraday, push
+from . import alerts, briefing, intraday, push, rotation
 from .market import ROOT, completed, fx_rates, watchlists
 from .sizing import Sizing, trade
 from .strategy import analyze
@@ -127,11 +127,12 @@ async def health():
 @app.get("/api/dashboard")
 async def dashboard():
     scanner = app.state.scanner
+    assets = [
+        {**asset, **scanner.quotes.get(s, {})} for s, asset in scanner.assets.items()
+    ]
     return {
-        "assets": [
-            {**asset, **scanner.quotes.get(s, {})}
-            for s, asset in scanner.assets.items()
-        ],
+        "assets": assets,
+        "rotation": rotation.rotations(assets, datetime.now(UTC).date()),
         "sizing": asdict(scanner.sizing),
         "events": scanner.events,
         "telegram": alerts.enabled(),

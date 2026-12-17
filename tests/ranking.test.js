@@ -1,7 +1,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { marketLight, topStocks } = require("../dashboard/static/ranking");
+const { marketLight, topStocks, candidates } = require("../dashboard/static/ranking");
 const day = "2026-03-16";
 const now = Date.parse(day);
 const quote = { day, price: 100, zone: { bottom: 95, poc: 110 }, distance: 2 };
@@ -43,4 +43,20 @@ test("do not fill empty slots with invalid or distant quotes", () => {
     ),
     [],
   );
+});
+
+test("rotation preserves all five slots, signal and trend priority, and extra matches", () => {
+  const rows = [
+    { confirmed: true, etf: "WEAK" },
+    { pattern: "Hammer", trend: true, etf: "WEAK" },
+    { pattern: "Hammer", etf: "STRONG" },
+    { etf: "UNKNOWN" },
+    { etf: "STRONG" },
+    { etf: "STRONG" },
+  ].map((r, i) => ({ ...quote, ...r, symbol: String(i), distance: i / 2 }));
+  const rotation = { STRONG: { bonus: 1 }, WEAK: { bonus: 0 } };
+  const symbols = (rows) => rows.map((a) => a.symbol);
+  assert.deepEqual(symbols(topStocks(rows, now)), ["0", "1", "2", "3", "4"]);
+  assert.deepEqual(symbols(topStocks(rows, now, rotation)), ["0", "1", "2", "4", "3"]);
+  assert.deepEqual(symbols(candidates(rows, now)), ["0", "1", "2", "3", "4", "5"]);
 });

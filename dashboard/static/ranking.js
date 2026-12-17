@@ -16,8 +16,10 @@ function marketLight(spy, now = Date.now()) {
     : ["yellow", "Gemischt", "SPY über SMA200 · SMA50 steigt nicht"];
 }
 
-function topStocks(stocks, now = Date.now()) {
-  const stage = (a) => (a.confirmed ? 3 : a.pattern ? 2 : a.inside ? 1 : 0);
+const stage = (a) => (a.confirmed ? 3 : a.pattern ? 2 : a.inside ? 1 : 0);
+const stageLabels = ["Nahe Zone", "Zone berührt", "Umkehrkerze", "Bestätigt"];
+
+function candidates(stocks, now = Date.now()) {
   return stocks
     .filter(
       (a) =>
@@ -34,8 +36,15 @@ function topStocks(stocks, now = Date.now()) {
         Math.abs(a.distance) - Math.abs(b.distance) ||
         (b.ratio ?? 0) - (a.ratio ?? 0) ||
         a.symbol.localeCompare(b.symbol),
-    )
-    .slice(0, 5);
+    );
 }
 
-if (typeof module !== "undefined") module.exports = { marketLight, topStocks };
+// Nur innerhalb der ursprünglichen Top 5 umsortieren. Die übrigen Plätze bleiben unberührt.
+function topStocks(stocks, now = Date.now(), rotation = {}) {
+  const bonus = (a) => rotation[a.etf]?.bonus ?? 0;
+  return candidates(stocks, now)
+    .slice(0, 5)
+    .sort((a, b) => stage(b) - stage(a) || Number(!!b.trend) - Number(!!a.trend) || bonus(b) - bonus(a));
+}
+
+if (typeof module !== "undefined") module.exports = { marketLight, topStocks, candidates };
