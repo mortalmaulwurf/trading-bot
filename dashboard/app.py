@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 
 from src.data_fetcher import fetch_daily
 
-from . import alerts, briefing, intraday
+from . import alerts, briefing, intraday, push
 from .market import ROOT, completed, fx_rates, watchlists
 from .sizing import Sizing, trade
 from .strategy import analyze
@@ -54,6 +54,7 @@ class Scanner:
         self.failed = False
         with closing(sqlite3.connect(self.path)) as db:
             alerts.init(db)
+            push.init(db)
             self.events = alerts.history(db, self.assets)
             for symbol, data in db.execute("SELECT symbol, data FROM snapshots"):
                 if symbol not in self.assets:
@@ -82,6 +83,7 @@ class Scanner:
                 except Exception:  # noqa: BLE001 - ein defektes Symbol darf den Scan nicht abbrechen
                     self.quotes[symbol] = {**self.quotes.get(symbol, {}), "error": True}
             alerts.deliver(db, self.assets)
+            push.deliver(db, DATA, self.assets)
             briefing.deliver(db, self.assets, self.quotes)
             self.events = alerts.history(db, self.assets)
             self.updated = datetime.now(UTC).isoformat()
@@ -177,6 +179,40 @@ async def estimate(product: Certificate):
         plan["eur_per_unit"],
         product.ask_eur,
     )
+
+
+class PushKeys(BaseModel):
+    p256dh: str = Field(max_length=200)
+    auth: str = Field(max_length=100)
+
+
+class PushSubscription(BaseModel):
+    endpoint: str = Field(max_length=2048, pattern=r"^https://")
+    keys: PushKeys
+
+
+class PushEndpoint(BaseModel):
+    endpoint: str = Field(max_length=2048, pattern=r"^https://")
+
+
+@app.get("/api/push/key")
+async def push_key():
+    return {"publicKey": await asyncio.to_thread(push.public_key, DATA)}
+
+
+@app.post("/api/push/subscribe")
+async def push_subscribe(sub: PushSubscription):
+    with closing(sqlite3.connect(app.state.scanner.path)) as db:
+        if not push.subscribe(db, sub.endpoint, sub.keys.p256dh, sub.keys.auth):
+            raise HTTPException(409, "Zu viele Geräte angemeldet.")
+    return {"ok": True}
+
+
+@app.post("/api/push/unsubscribe")
+async def push_unsubscribe(sub: PushEndpoint):
+    with closing(sqlite3.connect(app.state.scanner.path)) as db:
+        push.unsubscribe(db, sub.endpoint)
+    return {"ok": True}
 
 
 @app.get("/api/intraday/{symbol}")
