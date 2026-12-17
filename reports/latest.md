@@ -1,58 +1,58 @@
-# Swing-Trading Scan – 2026-12-16T09:44:40.882603+00:00
+# Swing-Trading Scan – 2026-12-17T02:08:25.071727+00:00
 
 Analysiert: 6 Ticker · Treffer: 3 (Schwelle: ±1.5% um POC/VAL)
 
 ## Treffer
 
+### Nasdaq 100 (QQQ) – moderat
+- Kurs: 626.53 USD · Level: VAL @ 627.114 (Abstand -0.09%)
+- Volumenprofil (ab 2026-09-17): POC 655.8295 · VAL 627.114 · VAH 721.092
+- Langfristiges Volumenprofil (Kontext): POC 607.415 · VAL 583.2346 · VAH 714.4993
+- Wochentrend: abwärts (⚠️ spricht dagegen mit einem Long-Einstieg)
+- Bestätigungen (1/3): RSI 39.3 · Volumen-Spike nein · Intraday-Momentum dreht hoch
+- Regel-Check: Umkehr (Tagesschluss über Level) ❌ · Netto-CRV ≥ 3.0:1 ❌
+- Plan (Long): Einstieg 626.53 · Stop 609.7794 (2.67% Abstand, Level minus ATR) · Ziel 655.8295 (POC)
+- Hebel 10× (max. 24× nach KO-Puffer, KO-Abstand mind. 4.01%) · Einsatz 29.37€ · Kosten 2.15€ · Verlust am Stop 10.00€
+- CRV brutto 1.75:1 · netto 1.16:1 (❌ unter Mindest 3.0:1)
+- Mindest-Ziel für 3.0:1 netto: 695.0987 (+10.94%)
+- Indexwerte für Rechner/Zertifikat: Einstieg 25728.48 · Stop 25040.62 · Ziel 26931.66 · Mindest-Ziel 28544.26
+
+### Gold (GC=F) – moderat
+- Kurs: 3692.2 USD · Level: VAL @ 3695.7599 (Abstand -0.10%)
+- Volumenprofil (ab 2026-09-17): POC 4152.3298 · VAL 3695.7599 · VAH 4236.8798
+- Langfristiges Volumenprofil (Kontext): POC 4469.6834 · VAL 4001.4667 · VAH 4865.8668
+- Wochentrend: abwärts (⚠️ spricht dagegen mit einem Long-Einstieg)
+- Bestätigungen (1/3): RSI 42.4 · Volumen-Spike nein · Intraday-Momentum dreht hoch
+- Regel-Check: Umkehr (Tagesschluss über Level) ❌ · Netto-CRV ≥ 3.0:1 ✅
+- Plan (Long): Einstieg 3692.2 · Stop 3588.2257 (2.82% Abstand, Level minus ATR) · Ziel 4152.3298 (POC)
+- Hebel 10× (max. 23× nach KO-Puffer, KO-Abstand mind. 4.22%) · Einsatz 27.91€ · Kosten 2.14€ · Verlust am Stop 10.00€
+- CRV brutto 4.43:1 · netto 3.26:1 (❌ unter Mindest 3.0:1)
+- Mindest-Ziel für 3.0:1 netto: 4117.3275 (+11.51%)
+
 ### DAX (EXS1.DE) – schwach (nur Level-Nähe)
-- Kurs: 206.0 EUR · Level: VAL @ 205.9833 (Abstand +0.01%)
+- Kurs: 207.15 EUR · Level: VAL @ 205.9833 (Abstand +0.57%)
 - Volumenprofil (ab 2026-09-17): POC 209.4667 · VAL 205.9833 · VAH 213.5833
 - Langfristiges Volumenprofil (Kontext): POC 206.5225 · VAL 197.52 · VAH 211.37 — ✅ Konfluenz mit langfristiges POC
 - Wochentrend: abwärts (⚠️ spricht dagegen mit einem Long-Einstieg)
 - ⚠️ Bevorstehende Termine: EZB-Ratssitzung am 2026-12-17 (Gap-Risiko beachten)
-- Bestätigungen (0/3): RSI 40.1 · Volumen-Spike nein · Intraday-Momentum neutral
-- Regel-Check: Umkehr (Tagesschluss über Level) ✅ · Netto-CRV ≥ 3.0:1 ❌
-- Plan (Long): Einstieg 206.0 · Stop 203.2355 (1.34% Abstand, Level minus ATR) · Ziel 209.4667 (POC)
-- Hebel 10× (max. 49× nach KO-Puffer, KO-Abstand mind. 2.01%) · Einsatz 57.47€ · Kosten 2.29€ · Verlust am Stop 10.00€
-- CRV brutto 1.25:1 · netto 0.74:1 (❌ unter Mindest 3.0:1)
-- Mindest-Ziel für 3.0:1 netto: 217.573 (+5.62%)
-- Indexwerte für Rechner/Zertifikat: Einstieg 24991.21 · Stop 24655.83 · Ziel 25411.77 · Mindest-Ziel 26395.21
-
-### Gold (GC=F) – schwach (nur Level-Nähe)
-- Kurs: 3680.7 USD · Level: VAL @ 3695.7599 (Abstand -0.41%)
-- Volumenprofil (ab 2026-09-17): POC 4152.3298 · VAL 3695.7599 · VAH 4236.8798
-- Langfristiges Volumenprofil (Kontext): POC 4469.6834 · VAL 4001.4667 · VAH 4865.8668
-- Wochentrend: abwärts (⚠️ spricht dagegen mit einem Long-Einstieg)
-- Bestätigungen (0/3): RSI 41.7 · Volumen-Spike nein · Intraday-Momentum neutral
-- Regel-Check: Umkehr (Tagesschluss über Level) ❌ · Netto-CRV ≥ 3.0:1 ✅
-- Plan (Long): Einstieg 3680.7 · Stop 3587.99 (2.52% Abstand, Level minus ATR) · Ziel 4152.3298 (POC)
-- Hebel 10× (max. 26× nach KO-Puffer, KO-Abstand mind. 3.78%) · Einsatz 31.14€ · Kosten 2.16€ · Verlust am Stop 10.00€
-- CRV brutto 5.09:1 · netto 3.77:1 (❌ unter Mindest 3.0:1)
-- Mindest-Ziel für 3.0:1 netto: 4060.7416 (+10.33%)
-
-### Nasdaq 100 (QQQ) – schwach (nur Level-Nähe)
-- Kurs: 631.8 USD · Level: VAL @ 627.114 (Abstand +0.75%)
-- Volumenprofil (ab 2026-09-17): POC 655.8295 · VAL 627.114 · VAH 721.092
-- Langfristiges Volumenprofil (Kontext): POC 607.415 · VAL 583.2346 · VAH 714.4993
-- Wochentrend: abwärts (⚠️ spricht dagegen mit einem Long-Einstieg)
-- Bestätigungen (0/3): RSI 40.7 · Volumen-Spike nein · Intraday-Momentum neutral
+- Bestätigungen (0/3): RSI 42.0 · Volumen-Spike nein · Intraday-Momentum neutral
 - Regel-Check: Umkehr (Tagesschluss über Level) ❌ · Netto-CRV ≥ 3.0:1 ❌
-- Plan (Long): Einstieg 631.8 · Stop 609.4376 (3.54% Abstand, Level minus ATR) · Ziel 655.8295 (POC)
-- Hebel 10× (max. 18× nach KO-Puffer, KO-Abstand mind. 5.31%) · Einsatz 22.29€ · Kosten 2.11€ · Verlust am Stop 10.00€
-- CRV brutto 1.07:1 · netto 0.64:1 (❌ unter Mindest 3.0:1)
-- Mindest-Ziel für 3.0:1 netto: 722.8292 (+14.41%)
-- Indexwerte für Rechner/Zertifikat: Einstieg 25951.63 · Stop 25033.08 · Ziel 26938.66 · Mindest-Ziel 29690.72
+- Plan (Long): Einstieg 207.15 · Stop 203.1241 (1.94% Abstand, Level minus ATR) · Ziel 209.4667 (POC)
+- Hebel 10× (max. 34× nach KO-Puffer, KO-Abstand mind. 2.92%) · Einsatz 40.13€ · Kosten 2.20€ · Verlust am Stop 10.00€
+- CRV brutto 0.58:1 · netto 0.23:1 (❌ unter Mindest 3.0:1)
+- Mindest-Ziel für 3.0:1 netto: 223.7715 (+8.02%)
+- Indexwerte für Rechner/Zertifikat: Einstieg 25141.77 · Stop 24653.15 · Ziel 25422.94 · Mindest-Ziel 27159.12
 
 ## Alle beobachteten Instrumente
 
 | Instrument | Kurs | Nächstes Level | Abstand % | RSI | Wochentrend | Treffer |
 |---|---|---|---|---|---|---|
-| S&P 500 (SPY) | 697.43 USD | VAL @ 731.0227 | -4.60% | 34.1 | abwärts | – |
-| Nasdaq 100 (QQQ) | 631.8 USD | VAL @ 627.114 | +0.75% | 40.7 | abwärts | ✅ |
-| DAX (EXS1.DE) | 206.0 EUR | VAL @ 205.9833 | +0.01% | 40.1 | abwärts | ✅ |
-| Nikkei 225 (1321.T) | 605.2 JPY | POC @ 19.3764 | +3023.38% | 45.2 | abwärts | – |
-| Gold (GC=F) | 3680.7 USD | VAL @ 3695.7599 | -0.41% | 41.7 | abwärts | ✅ |
-| WTI-Rohöl (CL=F) | 76.17 USD | VAL @ 81.3883 | -6.41% | 31.7 | abwärts | – |
+| S&P 500 (SPY) | 688.57 USD | VAL @ 727.8603 | -5.40% | 31.3 | abwärts | – |
+| Nasdaq 100 (QQQ) | 626.53 USD | VAL @ 627.114 | -0.09% | 39.3 | abwärts | ✅ |
+| DAX (EXS1.DE) | 207.15 EUR | VAL @ 205.9833 | +0.57% | 42.0 | abwärts | ✅ |
+| Nikkei 225 (1321.T) | 617.0 JPY | POC @ 19.3764 | +3084.28% | 49.0 | abwärts | – |
+| Gold (GC=F) | 3692.2 USD | VAL @ 3695.7599 | -0.10% | 42.4 | abwärts | ✅ |
+| WTI-Rohöl (CL=F) | 79.15 USD | VAL @ 81.3883 | -2.75% | 39.9 | abwärts | – |
 
 ## Bevorstehende Termine
 
