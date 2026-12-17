@@ -14,6 +14,7 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(data.title || "Marktradar", {
       body: data.body || "",
+      icon: "/icon-192.png",
       tag: data.url || "marktradar",
       data: { url: data.url || "/" },
     }),
