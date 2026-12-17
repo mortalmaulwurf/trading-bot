@@ -1115,3 +1115,27 @@ dd {
 #calc-status {
   color: var(--ink);
 }
+
+.shortlist {
+  --yellow: #edbd70;
+  display: grid;
+  grid-template-columns: 230px 1fr;
+  gap: 16px;
+  padding: 14px 18px;
+  margin-bottom: 18px;
+}
+.market { border-right: 1px solid var(--stroke); padding-right: 12px; }
+.market strong { display: block; margin: 9px 0 4px; font-size: 16px; }
+.picks { display:grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 6px; }
+.picks button { background: var(--bg); text-align:left; border-radius: 9px; padding: 8px; font-size: 13px; }
+.picks button:hover { background: var(--teal); }
+.picks strong, .picks small { display:block; }
+.picks span { color:var(--green); margin-right:4px; }
+.picks > small { grid-column:1/-1; }
+@media (max-width: 1050px) {
+  .shortlist { grid-template-columns: 1fr; }
+  .market { border:0; }
+}
+@media (max-width: 720px) {
+  .picks { grid-template-columns: repeat(2, 1fr); }
+}

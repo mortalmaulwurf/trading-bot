@@ -443,3 +443,11 @@ Analyse gemeinsam zu vertiefen.
   in dem Fall einfach weg.
 - Für die Positionsgrößen-Berechnung bei USD-Tickern wird der aktuelle
   EUR/USD-Kurs live abgerufen (mit Fallback-Näherungswert bei Fehlern).
+
+### Marktampel und Top 5 im NAS-Dashboard
+
+Die Marktampel beschreibt den US-Markt anhand von SPY. Grün bedeutet, dass SPY über seinem 200-Tage-Durchschnitt schließt und der 50-Tage-Durchschnitt gegenüber dem Vortag steigt. Gelb bedeutet, dass nur die erste Bedingung erfüllt ist. Auf oder unter dem 200-Tage-Durchschnitt ist die Ampel rot. Bei unzureichenden Daten bleibt sie grau.
+
+Die Top 5 dienen zur Beobachtung, unabhängig von Ampelfarbe und Tabellenfiltern. Das Ziel (POC) muss über dem Schlusskurs liegen und der Schlusskurs mindestens auf Höhe der Zonenunterkante. Die Reihenfolge ist bestätigte Umkehr, Umkehrkerze, Zonenkontakt, dann Nähe zur Zone (höchstens 3 % Abstand zur Oberkante). Innerhalb einer Stufe zählen zuerst der Trend, dann der absolute Abstand zur Oberkante und schließlich das relative Volumen. Ein Klick öffnet den Tageschart und setzt die Tabellenfilter zurück.
+
+Beide Anzeigen schließen fehlerhafte, als Cache markierte und über vier Kalendertage alte Kurse aus. Die Auswahl kann weniger als fünf Aktien enthalten. Sie löst keine zusätzlichen Telegram-Nachrichten oder Orders aus. Tests der Auswahl mit `node --test tests/ranking.test.js`. Auf der NAS ist kein Node.js nötig.

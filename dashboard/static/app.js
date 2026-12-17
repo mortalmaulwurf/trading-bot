@@ -70,6 +70,10 @@ const badge = (a) =>
     ? `<span class="badge" style="--tint:#edbd70">${icon("benchmark", 20)}</span>`
     : `<span class="badge" style="--tint:${palette[sectors.indexOf(a.sector)] || "#85bbff"}">${icon(sectors.includes(a.sector) ? a.sector : "grid", 19)}</span>`;
 const terms = {
+  Marktampel:
+    "SPY bildet den US-Markt ab. Grün, wenn er über dem 200-Tage-Durchschnitt liegt und der 50-Tage-Durchschnitt gegenüber dem Vortag steigt. Gelb, wenn nur die erste Bedingung gilt. Sonst rot.",
+  "Top 5":
+    "Beobachtungsliste aus allen Aktien mit Ziel über dem Kurs und Schluss ab der Zonenunterkante. Zuerst bestätigte Umkehr, dann Umkehrkerze, Zonenkontakt und bis 3 % Abstand. Danach zählen Trend, Nähe zur Oberkante und relatives Volumen. Kein Kaufsignal.",
   Benchmark:
     "SPY bildet den US-Aktienindex S&P 500 ab. Verglichen wird die Kursänderung über jeweils 63 Handelstage in der Handelswährung, ohne Dividenden und Währungsumrechnung. Die Differenz steht in Prozentpunkten.",
   Sektorgruppen:
@@ -137,8 +141,31 @@ function styleTabs() {
 }
 const route = () =>
   ["sektoren", "alarme"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "uebersicht";
+function shortlist() {
+  const spy = benchmark();
+  const [tone, label, reason] = marketLight(spy);
+  const picks = topStocks(list(1));
+  return `<section class="panel shortlist">
+    <div class="market">${hint("Marktampel")}<strong style="color:var(--${tone})">● ${label} ${tone === "muted" ? "" : "· " + dateLabel(spy.day)}</strong><small>${reason}</small></div>
+    <div class="leaders"><div>${hint("Top 5")} · Aktien beobachten ${data.busy ? "· Aktualisierung läuft" : ""}</div>
+    <div class="picks">${
+      picks
+        .map((a, i) => {
+          const status = a.confirmed
+            ? "Bestätigt"
+            : a.pattern
+              ? "Umkehrkerze"
+              : a.inside
+                ? "Zone berührt"
+                : "Nahe Zone";
+          return `<button data-pick="${escapeText(a.symbol)}"><strong><span>${i + 1}</span> ${escapeText(a.symbol)}</strong>${status}<small>${pct(a.distance)} · ${a.trend ? "Trend ✓" : "Trend –"}</small></button>`;
+        })
+        .join("") ||
+      `<small>${data.busy ? "Kurse werden geprüft …" : "Keine passenden Aktien mit aktuellen Kursen."}</small>`
+    }</div></div></section>`;
+}
 function overview() {
-  $("#view").innerHTML = `<div class="workspace">
+  $("#view").innerHTML = `${shortlist()}<div class="workspace">
       <section class="panel table">
         <div class="toolbar">
           <div class="switch">${groups.map((g, i) => `<button data-group="${i}" aria-pressed="${group === i}">${g}<b>${list(i).length}</b></button>`).join("")}</div>
@@ -490,6 +517,17 @@ document.addEventListener("click", (e) => {
     group = +d.group;
     reset();
     overview();
+  }
+  if (d.pick) {
+    reset();
+    group = 1;
+    styleFilter = "";
+    active = d.pick;
+    overview();
+    const mobile = matchMedia("(max-width: 1000px)").matches;
+    $(mobile ? "#details" : '.asset[aria-pressed="true"]')?.scrollIntoView({
+      block: mobile ? "start" : "nearest",
+    });
   }
   if (d.symbol) {
     active = d.symbol;
