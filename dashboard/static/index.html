@@ -13,6 +13,8 @@
     <script defer src="/chart.js"></script>
     <script defer src="/ranking.js"></script>
     <script defer src="/personal.js"></script>
+    <script defer src="/journal.js"></script>
+    <link rel="stylesheet" href="/journal.css" />
     <script defer src="/app.js"></script>
     <script defer src="/push.js"></script>
   </head>
@@ -24,7 +26,7 @@
           <a href="#uebersicht" data-icon="grid">Übersicht</a>
           <a href="#sektoren" data-icon="map">Sektoren</a>
           <a href="#alarme" data-icon="bell">Alarme</a>
-          <a href="#tagebuch" data-icon="book">Tagebuch</a>
+          <a href="#tagebuch" data-icon="book">Journal</a>
         </nav>
         <div class="utilities">
           <button id="theme" type="button" role="switch" aria-label="Dunkelmodus" aria-checked="true">
@@ -39,6 +41,7 @@
     <main class="wrap">
       <div class="heading">
         <h1>Marktübersicht</h1>
+        <button id="new-trade" class="trade-primary" hidden><span aria-hidden="true">＋</span> Neuer Trade</button>
         <div id="stamp" aria-live="polite">Lade Tageskurse …</div>
       </div>
       <div id="warning" role="status"></div>

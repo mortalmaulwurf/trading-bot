@@ -82,6 +82,51 @@ erneuern, eigene Listen und `.env` erhalten und erneut mit `--build` starten.
 Kurse und Alarmhistorie liegen im Docker-Volume `dashboard-data`. Dieses Volume
 beim Sichern einbeziehen. Ein einzelner Container mit einem Uvicorn-Worker genügt.
 
+### Bestehendes Synology-Projekt mit Git aktualisieren
+
+Vor dem Update im Journal „Sicherung speichern“ wählen. Den Projektordner einschließlich `.env` und `config` sowie das Volume `dashboard-data` mit der NAS-Sicherung erfassen. Das Volume enthält auch den privaten Web-Push-Schlüssel. Beim Update das vorhandene Compose-Projekt und den bisherigen Port beibehalten. Kein `down -v` ausführen.
+
+Im SSH-Terminal der NAS zeigt folgender Befehl für den Container auf Port 8090 dessen Namen, Compose-Projektnamen und Arbeitsordner. Die Umgebungsvariablen werden dabei nicht ausgegeben.
+
+```sh
+sudo docker ps --filter publish=8090 --format '{{.Names}} | {{.Label "com.docker.compose.project"}} | {{.Label "com.docker.compose.project.working_dir"}}'
+```
+
+Fehlt der Arbeitsordner, in DSM unter **Container Manager → Projekt** nachsehen. Wenn kein Projekt zugeordnet ist, die folgenden Compose-Schritte erst nach Klärung der bisherigen Volume- und Portbelegung verwenden. Im gefundenen Ordner mit `ls -ad .git` prüfen, ob Git dort eingerichtet ist.
+
+**Bestehender Git-Klon.** Mit `git status -sb` prüfen, dass der Branch `feature/nas-dashboard` aus diesem Repository aktiv ist. Lokale Änderungen an Konfiguration oder Code vorab sichern und mit den Neuerungen abgleichen. In einem sauberen Klon genügt:
+
+```sh
+git pull --ff-only origin feature/nas-dashboard
+```
+
+**Ursprüngliche ZIP-Installation.** Das vorhandene Projekt behalten. Im Projektordner den aktuellen Quellcode separat in den Nachbarordner laden. Bei privaten Repositories einen auf das Repository beschränkten Lesezugang verwenden. Keine Zugangsdaten in die URL schreiben.
+
+```sh
+git clone --branch feature/nas-dashboard --single-branch https://github.com/mortalmaulwurf/trading-bot.git ../marktradar-quellcode
+```
+
+Bei späteren Updates stattdessen `git -C ../marktradar-quellcode pull --ff-only origin feature/nas-dashboard` aufrufen. Nach erfolgreichem Abruf aus dem bisherigen Projektordner die Programmdateien übernehmen. Die folgenden Befehle setzen den unveränderten Aufbau des Marktradar-ZIP voraus. Vorher eigene Codeänderungen sichern.
+
+```sh
+quelle=../marktradar-quellcode
+test -f compose.yaml && test -d dashboard && test -d src &&
+cp -R "$quelle/dashboard" . &&
+cp "$quelle/src/__init__.py" "$quelle/src/data_fetcher.py" src/ &&
+cp "$quelle/Dockerfile" "$quelle/.dockerignore" "$quelle/requirements.txt" "$quelle/requirements-dashboard.txt" .
+```
+
+Eigene `.env`, `config/` und `compose.yaml` bleiben beim Kopieren erhalten. Die Compose-Datei mit der neuen Fassung vergleichen und neue Variablen wie `MORNING_REPORT` bei Bedarf im bestehenden Projekt ergänzen.
+
+**Für beide Varianten** in DSM das bestehende Projekt neu bauen. Alternativ im Projektordner per SSH mit dem oben ermittelten Projektnamen starten. `PROJEKTNAME` durch den echten Namen ersetzen. Bei älteren DSM-Versionen kann der Befehl `docker-compose` heißen.
+
+```sh
+sudo docker compose -p PROJEKTNAME up -d --build dashboard
+sudo docker compose -p PROJEKTNAME ps
+```
+
+Danach an der bisherigen Dashboard-Adresse `/health` aufrufen. Die Antwort sollte `{"ok":true}` sein. Browser oder Home-Bildschirm-App neu laden. Das Journal ist weiterhin an dasselbe Browserprofil und dieselbe Adresse gebunden.
+
 ### Kurse und Signale lesen
 
 - `src/data_fetcher.py` lädt über yfinance 550 Kalendertage OHLCV. Das sind
@@ -454,9 +499,9 @@ Beide Anzeigen schließen fehlerhafte, als Cache markierte und über vier Kalend
 
 ### Favoriten, Tagebuch und Sektorrotation
 
-Mit dem Stern am Chart markierst du Aktien, ETFs und SPY. „★ Favoriten“ zeigt deine Auswahl über beide Listen hinweg. Die Top 5 bleiben unabhängig davon. Unter „Tagebuch“ erfasst du Stückzahl und tatsächliche Produktpreise in Euro. Ein leeres Verkaufsfeld bedeutet offen, eine Null bedeutet Totalverlust. Über „Bearbeiten“ kannst du den Verkauf nachtragen. Das Ergebnis abgeschlossener Trades ist die Preisdifferenz mal Stückzahl abzüglich erfasster Kosten, vor Steuern. Die voreingestellten 2 € sind eine veränderbare Annahme. Im Preis enthaltene Kosten nicht doppelt abziehen.
+Mit dem Stern am Chart markierst du Aktien, ETFs und SPY. „★ Favoriten“ zeigt deine Auswahl über beide Listen hinweg. Die Top 5 bleiben unabhängig davon. Unter „Journal → Neuer Trade“ erfasst du Stückzahl und tatsächliche Produktpreise in Euro. „Offen“ speichert den Kauf. „Verkauf eintragen“ ergänzt den Verkaufskurs und das Verkaufsdatum. Bei einem Totalverlust kannst du 0 € eintragen. Das Stiftsymbol öffnet die Bearbeitung. Die Trefferquote zeigt den Anteil der abgeschlossenen Trades mit positivem Ergebnis nach Kosten. Die drei Kennzahlen beziehen sich auf das gesamte Journal, auch bei gefilterter Liste. Das Ergebnis abgeschlossener Trades ist die Preisdifferenz mal Stückzahl abzüglich erfasster Kosten, vor Steuern. Die voreingestellten 2 € sind eine veränderbare Annahme. Im Preis enthaltene Kosten nicht doppelt abziehen.
 
-Favoriten und Tagebuch liegen im lokalen Browserspeicher je Geräteprofil und Adresse. Es gibt keine automatische Synchronisierung oder NAS-Sicherung dieser Einträge. Unter „Tagebuch“ kannst du beide als unverschlüsselte JSON-Datei sichern und auf einem anderen Gerät laden. Der Import ersetzt die dortigen Einträge nach Bestätigung. Bewahre die Datei privat auf.
+Favoriten und Tagebuch liegen im lokalen Browserspeicher je Geräteprofil und Adresse. Es gibt keine automatische Synchronisierung oder NAS-Sicherung dieser Einträge. Unter „Journal“ kannst du beide als unverschlüsselte JSON-Datei sichern und auf einem anderen Gerät laden. Der Import ersetzt die dortigen Einträge nach Bestätigung. Bewahre die Datei privat auf.
 
 Die Sektorrotation vergleicht zwei aufeinanderfolgende Zeiträume mit je 21 gemeinsamen Handelstagen. Angezeigt wird die ETF-Rendite minus SPY-Rendite in Prozentpunkten. Ein Anstieg von −5 auf −2 bedeutet, dass der Sektor aufholt, obwohl er noch hinter SPY liegt.
 

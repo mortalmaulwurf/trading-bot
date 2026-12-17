@@ -1249,18 +1249,7 @@ dd {
 #stars { margin: 0 12px 10px; border: 1px solid var(--stroke); border-radius: 8px; }
 #stars[aria-pressed=true] { color: var(--bg); background:var(--c-edbd70); }
 .rotation { border-top: 1px solid var(--stroke); padding-top: 10px; margin-top: 12px; font-size: 13px; }
-.journal { padding: 20px; }
-.journal p { color: var(--muted); }
-.journal form { display:grid; grid-template-columns: repeat(auto-fit,minmax(min(150px,100%),1fr)); gap:12px; align-items:end; }
-.journal label { display:grid; gap:5px; min-width:0; }
-.journal .note { grid-column:1/-1; }
-.journal button,.journal input,.journal select { padding:10px; background:var(--bg); color:var(--ink); border:1px solid var(--stroke); border-radius:8px; min-width:0; }
-.journal button:hover { border-color:var(--green); }
-.journal form button { background:var(--green); color:var(--bg); font-weight:bold; }
-.journal article { display:flex; flex-wrap:wrap; gap:12px; align-items:center; border-bottom:1px solid var(--stroke); padding:16px 0; }
-.journal article div { flex:1 1 220px; overflow-wrap:anywhere; }
-.journal small { display:block; }
-@media(max-width:600px){ nav a svg {display:none;} nav a {font-size:12px;} .journal .section {flex-wrap:wrap;} }
+@media(max-width:600px){ nav a svg {display:none;} nav a {font-size:12px;} }
 @media (min-width:701px) and (max-width:900px) { .top { gap:16px; } nav {gap:14px;} nav a svg {display:none;} }
 
 /* Gerätefunktionen */

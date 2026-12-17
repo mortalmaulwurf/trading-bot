@@ -8,6 +8,7 @@ const escapeText = (text) =>
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
 const paths = {
+  edit: "M14 5l5 5M4 20l5-1L21 7l-5-5L4 14z",
   benchmark:
     "M12 2v3M12 19v3M2 12h3M19 12h3M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
   grid: "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
@@ -549,8 +550,10 @@ function render() {
     uebersicht: "Marktübersicht",
     sektoren: "Sektor-Heatmap",
     alarme: "Alarme",
-    tagebuch: "Trading-Tagebuch",
+    tagebuch: "Trading-Journal",
   }[page];
+  $("#new-trade").hidden = page !== "tagebuch";
+  $("#stamp").hidden = page === "tagebuch";
   document.title = "Marktradar · " + $("h1").textContent;
   const lastDay = (currency) =>
     data.assets
@@ -582,7 +585,7 @@ function render() {
   if (page === "uebersicht") overview();
   else if (page === "sektoren") sectorsView();
   else if (page === "tagebuch") {
-    if (!$("#tradeForm")) journal();
+    if (!$(".journal")) journal();
   } else alertsView();
 }
 function reset() {
