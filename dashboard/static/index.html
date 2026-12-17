@@ -6,11 +6,13 @@
     <meta name="theme-color" content="#0c1016" />
     <title>Marktradar · Marktübersicht</title>
     <link rel="icon" href="/radar.svg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="stylesheet" href="/style.css" />
     <script defer src="/chart.js"></script>
     <script defer src="/ranking.js"></script>
     <script defer src="/personal.js"></script>
     <script defer src="/app.js"></script>
+    <script defer src="/push.js"></script>
   </head>
   <body>
     <header>
@@ -22,6 +24,7 @@
           <a href="#alarme" data-icon="bell">Alarme</a>
           <a href="#tagebuch" data-icon="book">Tagebuch</a>
         </nav>
+        <button id="push" data-icon="bell" hidden>Benachrichtigungen</button>
         <button id="help" data-icon="book">Glossar</button>
       </div>
     </header>

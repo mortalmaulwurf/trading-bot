@@ -681,6 +681,9 @@ async function load() {
     if (!response.ok) throw Error();
     const next = await response.json();
     if ($(".calculator[open]")) return setTimeout(load, 15000);
+    // Link aus einer Benachrichtigung öffnet direkt die Detailansicht des Symbols.
+    const deepLink = new URLSearchParams(location.search).get("symbol");
+    if (!data && deepLink && next.assets.some((a) => a.symbol === deepLink)) active = deepLink;
     if (
       disconnected ||
       !data ||
