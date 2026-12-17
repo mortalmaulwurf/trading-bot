@@ -206,7 +206,7 @@ function watchlistTabs() {
 }
 
 function overview() {
-  $("#view").innerHTML = `<div id="jump"></div>${shortlist()}<div class="workspace">
+  $("#view").innerHTML = `<div id="jump"></div>${signalBanner()}${shortlist()}<div class="workspace">
       <section class="panel table">
         <div class="toolbar">
           ${watchlistTabs()}
@@ -396,6 +396,7 @@ function detail() {
       ${a.error || a.cached ? `<p class="notice">Gespeicherter Stand vom ${dateLabel(a.day, true)}</p>` : ""}
       ${a.pattern ? `<p class="notice">${hint("Umkehr")} · ${a.pattern} · ${a.confirmed ? "Bestätigt" : "Bestätigung ausstehend"}</p>` : ""}
       </section>${risk(a)}`;
+  companyPanel(a);
   const elChart = $("#chart");
   observer = new ResizeObserver(() => drawSelected(elChart, a));
   observer.observe(elChart);
@@ -572,12 +573,6 @@ function sectorsView() {
 
 let savingChannel = false;
 function alertsView() {
-  const labels = {
-    local: "Ohne Telegram",
-    pending: "Telegram ausstehend",
-    history: "Historisch",
-    sent: "Telegram gesendet",
-  };
   function toggle(key, name) {
     const mobile = key.startsWith("push_");
     const available = mobile ? data.devices > 0 : data.telegram;
@@ -586,29 +581,26 @@ function alertsView() {
   }
   const row = (title, key) =>
     `<span>${title}</span>${toggle("push_" + key, "Push · " + title)}${toggle("telegram_" + key, "Telegram · " + title)}`;
-  $("#view").innerHTML = `<section class="panel log">
-      <h2>Einstellungen</h2>
-      <p>Die Auswahl gilt für die gesamte NAS. Alle Signale bleiben hier sichtbar.</p>
+  $("#view").innerHTML = `<div class="signal-bar">
+      <select id="kind" aria-label="Signaltyp"><option value="">Alle Signale</option><option value="confirmed">Bestätigt</option><option value="zone">Zone erreicht</option></select>
+      <select id="review" aria-label="Bearbeitungsstatus"><option value="">Alle aktiven</option><option value="stars">★ Favoriten</option>
+      ${Object.entries(reviewLabels)
+        .map(([key, label]) => `<option value="${key}">${label}</option>`)
+        .join("")}</select></div>
+      <details class="panel log" id="signal-settings" ${settingsOpen ? "open" : ""}>
+      <summary>Einstellungen für Mitteilungen</summary>
+      <p>Die Auswahl gilt für die gesamte NAS. Pro Scan erhältst du je Kanal eine Sammelmeldung. Einzelmeldungen für bestätigte Favoriten kannst du über die Glocke aktivieren.</p>
       <div class="channels" role="group" aria-label="Benachrichtigungen">
         <strong>Signal</strong><strong>Push</strong><strong>Telegram</strong>
         ${row("Zone erreicht", "zone")}${row("Umkehr bestätigt", "confirmed")}
+        ${row("ETFs einbeziehen", "etf")}
         <span>Morgenbericht</span><span>–</span>${toggle("morning", "Telegram · Morgenbericht")}
         <span>Sonntagsbericht</span><span>–</span>${toggle("weekly", "Telegram · Sonntagsbericht")}
       </div>
       <small id="save-status" role="status"></small>
       <p>${data.devices ? "Registrierte Push-Geräte · " + data.devices + "." : "Push über die Glocke auf dem iPhone einrichten."} ${data.telegram ? "Telegram für NAS-Updates bleibt unabhängig." : "Telegram ist auf der NAS nicht eingerichtet."}</p>
-      <div class="section"><h3>Letzte Signale</h3><select aria-label="Alarmtyp" id="kind"><option value="">Alle Signale</option><option value="zone">Zone erreicht</option><option value="confirmed">Umkehr bestätigt</option></select></div>
-      <div id="events"></div></section>`;
-  const update = () => {
-    $("#events").innerHTML =
-      data.events
-        .filter((e) => !$("#kind").value || e.kind === $("#kind").value)
-        .map(
-          (e) =>
-            `<button class="event" data-open="${escapeText(e.symbol)}"><span>${escapeText(e.text)}</span><small>${labels[e.status]}</small></button>`,
-        )
-        .join("") || '<p class="empty">Keine passenden Alarme vorhanden.</p>';
-  };
+      </details><div id="signal-list"></div>`;
+  setupSignals();
   $(".channels").onclick = async (e) => {
     const button = e.target.closest("[data-channel]");
     if (!button || savingChannel || button.disabled) return;
@@ -635,8 +627,6 @@ function alertsView() {
       savingChannel = false;
     }
   };
-  $("#kind").onchange = update;
-  update();
 }
 
 function render() {
@@ -647,7 +637,7 @@ function render() {
   $("h1").textContent = {
     uebersicht: "Marktübersicht",
     sektoren: "Sektorrotation",
-    alarme: "Alarme",
+    alarme: "Signale",
     tagebuch: "Trading-Journal",
   }[page];
   $("#new-trade").hidden = page !== "tagebuch";
@@ -695,6 +685,10 @@ function reset() {
   sort = "";
 }
 document.addEventListener("click", (e) => {
+  if (e.target.closest(".signal-banner")) {
+    signalFilter = "";
+    reviewFilter = "new";
+  }
   const button = e.target.closest("button");
   if (!button) return;
   const d = button.dataset;
@@ -824,7 +818,7 @@ async function load() {
     const response = await fetch("/api/dashboard", { cache: "no-store" });
     if (!response.ok) throw Error();
     const next = await response.json();
-    if (savingChannel || $(".calculator[open], dialog[open]")) return setTimeout(load, 15000);
+    if (savingReview || savingChannel || $(".calculator[open], dialog[open]")) return setTimeout(load, 15000);
     const uiVersion = $('meta[name="ui-version"]')?.content;
     if (uiVersion && next.ui_version && next.ui_version !== uiVersion) {
       location.reload();
@@ -841,6 +835,7 @@ async function load() {
       disconnected ||
       !data ||
       next.devices !== data.devices ||
+      JSON.stringify(next.events) !== JSON.stringify(data.events) ||
       JSON.stringify(next.channels) !== JSON.stringify(data.channels) ||
       next.updated !== data.updated ||
       next.busy ||

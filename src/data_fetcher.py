@@ -72,3 +72,19 @@ def get_currency(ticker: str) -> str:
         return (currency or "USD").upper()
     except Exception:
         return "USD"
+
+
+def fetch_annual_statements(ticker: str):
+    """Annual statements in the reporting currency, which can differ from the listing."""
+    company = yf.Ticker(ticker)
+    frames = []
+    for field in ("income_stmt", "cashflow", "balance_sheet"):
+        try:
+            frames.append(getattr(company, field))
+        except Exception:  # noqa: BLE001 - individual statements may be unavailable
+            frames.append(pd.DataFrame())
+    try:
+        currency = company.info.get("financialCurrency")
+    except Exception:  # noqa: BLE001 - never guess the reporting currency
+        currency = None
+    return (*frames, currency)

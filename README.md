@@ -129,7 +129,7 @@ Danach an der bisherigen Dashboard-Adresse `/health` aufrufen. Die Antwort sollt
 
 ### Kurse und Signale lesen
 
-Die Marktübersicht startet mit **Alle Aktien** (55). **★ Favoriten** zeigt deine markierten Werte aus beiden Listen einschließlich SPY, **ETFs** die elf Sektor-ETFs. SPY zählt als Benchmark separat. Ein direkter Link aus einer Benachrichtigung öffnet weiterhin das gemeldete Symbol.
+Die Marktübersicht startet mit **Alle Aktien** (55). **★ Favoriten** zeigt deine markierten Werte aus beiden Listen einschließlich SPY, **ETFs** die elf Sektor-ETFs. SPY zählt als Benchmark separat. Einzelmeldungen öffnen den Chart, Sammelmeldungen die Signalübersicht.
 
 Unter dem Firmennamen steht die farbige Phase des zugehörigen Sektor-ETFs im Vergleich zu SPY. „Offen“ bedeutet, dass dafür Daten fehlen. Über das Filtersymbol kannst du einen bestimmten Sektor auswählen und die Auswahl mit Trend oder Signalstatus kombinieren. Die Filter betreffen nur die Tabelle. Top 5 und Alarme bleiben davon unabhängig.
 
@@ -169,13 +169,21 @@ Unter dem Firmennamen steht die farbige Phase des zugehörigen Sektor-ETFs im Ve
   über 15 Kerzen. Die gelbe Linie markiert die rechnerische Kursgrenze für
   das Mindest-CRV bei gleicher Zertifikatszahl und unveränderten Kosten.
   Bei anderem Einstieg das Risikobudget neu prüfen.
-- **Telegram** meldet Zoneneintritt und Bestätigung mit Stückvolumen und Verhältnis
+- **Telegram** meldet einzelne Zoneneintritte und Bestätigungen mit Stückvolumen und Verhältnis
   zum 20-Tage-Mittel. Beim ersten Scan wird nur die jüngste Kerze gemeldet.
   Ältere Signale erscheinen als historisch. Später werden verpasste Handelstage im
   verfügbaren Zeitraum nachgeholt. SQLite speichert je Symbol, Datum und Alarmtyp
   einen Eintrag. Fehlgeschlagene Sendungen werden beim nächsten Scan erneut versucht.
   Nach unklarer Netzantwort kann Telegram eine Meldung doppelt erhalten.
   Ohne Zugangsdaten bleiben neue Meldungen lokal. Die Ansicht zeigt die letzten 100.
+
+### Unternehmenszahlen im Aktienchart
+
+„Unternehmenszahlen“ lädt erst beim Öffnen die letzten verfügbaren Jahreszahlen über `src/data_fetcher.py` (Yahoo Finance über yfinance). Der Abruf läuft getrennt vom Kursscan. Die NAS hält Ergebnisse bis zu 24 Stunden im Arbeitsspeicher, leere Antworten fünf Minuten. Bei ETFs und SPY entfällt die Anzeige.
+
+Die Tabelle zeigt Beträge in Millionen der Berichtswährung. Soweit vorhanden stehen dort Umsatz (ersatzweise operativer Umsatz), Jahresergebnis, freier Cashflow und Nettoschulden. Letztere sind Finanzschulden minus liquide Mittel. Negative Nettoschulden bedeuten einen Überschuss an liquiden Mitteln. Bei Finanzwerten wird stattdessen das Eigenkapital gezeigt und bei Finanz- und Immobilienwerten entfällt der freie Cashflow. Die Sektorzuordnung folgt der Watchlist.
+
+Das Datum bezeichnet das Geschäftsjahresende. Nur zum gleichen Stichtag gemeldete Werte fließen in eine Spalte ein. Ein fehlender Wert erscheint als Strich, ein fehlendes Vergleichsjahr bleibt offen. Abschlüsse älter als rund 18 Monate tragen einen Hinweis. Die Angaben können inzwischen überholt sein. Sie ersetzen keine Bonitätsprüfung und ändern weder Top 5 noch Signale.
 
 ### Positionsgröße für Long-Knock-outs
 
@@ -507,7 +515,7 @@ Beide Anzeigen schließen fehlerhafte, als Cache markierte und über vier Kalend
 
 Mit dem Stern am Chart markierst du Aktien, ETFs und SPY. „★ Favoriten“ zeigt deine Auswahl über beide Listen hinweg. Die Top 5 bleiben unabhängig davon. Unter „Journal → Neuer Trade“ erfasst du Stückzahl und tatsächliche Produktpreise in Euro. „Offen“ speichert den Kauf. „Verkauf eintragen“ ergänzt den Verkaufskurs und das Verkaufsdatum. Bei einem Totalverlust kannst du 0 € eintragen. Das Stiftsymbol öffnet die Bearbeitung. Die Trefferquote zeigt den Anteil der abgeschlossenen Trades mit positivem Ergebnis nach Kosten. Die drei Kennzahlen beziehen sich auf das gesamte Journal, auch bei gefilterter Liste. Das Ergebnis abgeschlossener Trades ist die Preisdifferenz mal Stückzahl abzüglich erfasster Kosten, vor Steuern. Die voreingestellten 2 € sind eine veränderbare Annahme. Im Preis enthaltene Kosten nicht doppelt abziehen.
 
-Favoriten und Tagebuch liegen im lokalen Browserspeicher je Geräteprofil und Adresse. Es gibt keine automatische Synchronisierung oder NAS-Sicherung dieser Einträge. Unter „Journal“ kannst du beide als unverschlüsselte JSON-Datei sichern und auf einem anderen Gerät laden. Der Import ersetzt die dortigen Einträge nach Bestätigung. Bewahre die Datei privat auf.
+Favoriten und Tagebuch liegen im lokalen Browserspeicher je Geräteprofil und Adresse. Die optionale Einzelmeldung für Favoriten überträgt zusätzlich die Kürzel an die NAS. Es gibt keine automatische Synchronisierung oder NAS-Sicherung dieser Einträge. Unter „Journal“ kannst du beide als unverschlüsselte JSON-Datei sichern und auf einem anderen Gerät laden. Der Import ersetzt die dortigen Einträge nach Bestätigung. Bewahre die Datei privat auf.
 
 Die Sektorrotation vergleicht zwei aufeinanderfolgende Zeiträume mit je 21 gemeinsamen Handelstagen. Angezeigt wird die ETF-Rendite minus SPY-Rendite in Prozentpunkten. Ein Anstieg von −5 auf −2 bedeutet, dass der Sektor aufholt, obwohl er noch hinter SPY liegt.
 
@@ -524,9 +532,17 @@ Die Einschätzung direkt unter dem Diagramm erklärt den letzten Pfeil. Sie verg
 
 Auf den Achsen gilt „Neutral“. Für eine Einordnung braucht es mindestens 43 gemeinsame Schlusskurse mit demselben aktuellen Enddatum. Bei fehlenden Daten bleibt der Sektor in der Rangliste mit „Offen“ sichtbar. Relative Stärke sagt nichts darüber aus, ob der Kurs absolut gestiegen ist. Dafür gibt es weiter unten die Heatmap über drei Monate.
 
-### Alarme und Benachrichtigungen
+### Signale und Benachrichtigungen
 
-Unter **Alarme → Einstellungen** schaltest du „Zone erreicht“ und „Umkehr bestätigt“ jeweils für Push und Telegram getrennt ein oder aus. Die Schalter gelten für alle Geräte und werden sofort in SQLite gespeichert. Alle Nutzer mit Zugriff auf das Dashboard können sie ändern. Zugriff auf das eigene Heimnetz oder VPN beschränken.
+Der Hinweis über den Top 5 öffnet die neuen Signale. Unter **Signale** (weiterhin `#alarme`) sind die letzten 100 Meldungen nach Handelstag gruppiert. Bestätigungen stehen vor Zonenkontakten, ETFs einschließlich SPY sind eingeklappt. Trend, Sektorphase und Brutto-CRV erscheinen nur, wenn passende aktuelle Daten vorliegen. Kurs und Volumen stammen aus dem Signal. Beim ersten Start nach dem Update erscheinen frühere Einträge als historisch, aktuelle Meldungen des neuesten Tages als neu.
+
+Der Bearbeitungsstatus „Neu“, „Beobachten“, „Geprüft“ oder „Archiviert“ gilt auf der gesamten NAS. Beobachtete und archivierte Einträge bleiben über die 100 Meldungen hinaus aufrufbar. Archivierte Signale findest du über den Statusfilter. Der Stern markiert den Wert unabhängig davon als lokalen Favoriten.
+
+Mehrere Signale pro Scan werden je Gerät und Telegram-Chat zusammengefasst. Die Sammelmeldung nennt die Bestätigungen zuerst und zählt, wie viele verfügbare Volumenverhältnisse über dem 20-Tage-Mittel liegen. Die Übersicht enthält die Einzelheiten. ETFs und SPY bleiben standardmäßig in der App. Der Schalter „ETFs einbeziehen“ ergänzt sie zusätzlich für die jeweils aktivierten Signalarten.
+
+Optional unter der Glocke „Bestätigte Favoriten einzeln melden“ einschalten. Nur dann werden die Favoritenkürzel dieses Geräts für den Versand auf der NAS hinterlegt. Änderungen werden beim Speichern und beim Öffnen der App abgeglichen. Die einzeln gesendeten Bestätigungen entfallen in der Sammelmeldung dieses Geräts. Deaktivieren leert die hinterlegte Auswahl. Das Journal bleibt lokal.
+
+Unter **Signale → Einstellungen für Mitteilungen** schaltest du „Zone erreicht“ und „Umkehr bestätigt“ jeweils für Push und Telegram getrennt ein oder aus. Die Schalter gelten für alle Geräte und werden sofort in SQLite gespeichert. Alle Nutzer mit Zugriff auf das Dashboard können sie ändern. Zugriff auf das eigene Heimnetz oder VPN beschränken.
 
 Beim ersten Start dieser Version bleiben Push-Signale aktiv. Ist schon ein Gerät registriert, starten beide Telegram-Signale ausgeschaltet. Eine Registrierung garantiert keine Zustellung. Prüfe über die Glocke die Berechtigung und die Beispielmeldung. Ohne registriertes Gerät bleiben Telegram-Signale zunächst eingeschaltet. Spätere Änderungen der Gerätezahl ändern die Auswahl nicht. Das lokale Signalprotokoll und die Telegram-Meldungen des NAS-Update-Skripts bleiben unabhängig.
 

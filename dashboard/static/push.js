@@ -53,6 +53,7 @@ function showPushState(error = "") {
   pushButton.dataset.active = String(active && !blocked);
   pushButton.title = active && !blocked ? "Push-Mitteilungen aktiv" : "Push-Mitteilungen einrichten";
   pushButton.setAttribute("aria-label", pushButton.title);
+  $("#priority-label").hidden = !active || blocked;
   pushTest.hidden = !active || blocked;
   pushAction.hidden = !pushSupported || (blocked && !active);
   pushAction.textContent = active ? "Auf diesem Gerät deaktivieren" : "Push aktivieren";
@@ -77,6 +78,8 @@ async function refreshPush() {
       const registration = await navigator.serviceWorker.getRegistration("/");
       deviceSubscription = registration ? await registration.pushManager.getSubscription() : null;
     }
+    $("#priority").checked = localStorage.getItem("marktradar.priority") === "1";
+    if (deviceSubscription && $("#priority").checked) await syncPriority(true);
     showPushState();
   } catch {
     showPushState("Status nicht verfügbar. Öffne die Einstellungen erneut.");
@@ -85,6 +88,33 @@ async function refreshPush() {
   }
 }
 
+async function syncPriority(active) {
+  if (!deviceSubscription) return;
+  await pushRequest("priority", {
+    endpoint: deviceSubscription.endpoint,
+    symbols: active ? readBook().stars : [],
+  });
+}
+$("#priority").onchange = async (e) => {
+  const box = e.target;
+  box.disabled = true;
+  try {
+    await syncPriority(box.checked);
+    localStorage.setItem("marktradar.priority", box.checked ? "1" : "0");
+    showPushState();
+  } catch {
+    box.checked = !box.checked;
+    showPushState("Favoriten konnten nicht gespeichert werden.");
+  } finally {
+    box.disabled = false;
+  }
+};
+window.addEventListener("stars-changed", () => {
+  if ($("#priority").checked)
+    syncPriority(true).catch(() => {
+      $("#warning").textContent = "Favoriten auf der NAS nicht aktuell. Zum Abgleich die Glocke öffnen.";
+    });
+});
 pushButton.onclick = () => {
   pushDialog.showModal();
   refreshPush();
@@ -98,6 +128,8 @@ pushAction.onclick = async () => {
       await pushRequest("unsubscribe", { endpoint: deviceSubscription.endpoint });
       await deviceSubscription.unsubscribe();
       deviceSubscription = null;
+      $("#priority").checked = false;
+      localStorage.removeItem("marktradar.priority");
     } else await enablePush();
     showPushState();
   } catch (error) {
@@ -119,7 +151,7 @@ pushTest.onclick = async () => {
       body: $("#sample-body").innerText,
       icon: "/icon-192.png",
       tag: "marktradar-sample",
-      data: { url: "/?symbol=SAP.DE" },
+      data: { url: "/#alarme" },
     });
     pushStatus.textContent = "Beispiel lokal angezeigt. Der Versand über die NAS wurde dabei nicht getestet.";
   } catch {

@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field
 
 from src.data_fetcher import fetch_daily
 
-from . import alerts, briefing, intraday, preferences, push, rotation
+from . import alerts, briefing, fundamentals, intraday, preferences, push, rotation
 from .market import ROOT, completed, fx_rates, watchlists
 from .sizing import Sizing, trade
 from .strategy import analyze
@@ -86,6 +86,8 @@ class Scanner:
                     raise
                 except Exception:  # noqa: BLE001 - ein defektes Symbol darf den Scan nicht abbrechen
                     self.quotes[symbol] = {**self.quotes.get(symbol, {}), "error": True}
+            # Die verlinkten Signale müssen schon beim Eintreffen der ersten Nachricht sichtbar sein.
+            self.events = alerts.history(db, self.assets)
             # Telegram setzt pending auf sent. Web-Push muss die neuen Signale vorher sehen.
             push.deliver(db, DATA, self.assets)
             alerts.deliver(db, self.assets)
@@ -154,7 +156,16 @@ async def dashboard():
 
 
 class ChannelSetting(BaseModel):
-    name: Literal["telegram_zone", "telegram_confirmed", "push_zone", "push_confirmed", "morning", "weekly"]
+    name: Literal[
+        "telegram_zone",
+        "telegram_confirmed",
+        "push_zone",
+        "push_confirmed",
+        "push_etf",
+        "telegram_etf",
+        "morning",
+        "weekly",
+    ]
     active: bool = Field(strict=True)
 
 
@@ -163,6 +174,30 @@ def change_channel(setting: ChannelSetting):
     with closing(sqlite3.connect(app.state.scanner.path)) as db:
         preferences.save(db, setting.name, setting.active)
         return preferences.read(db)
+
+
+class Review(BaseModel):
+    symbol: str = Field(max_length=32)
+    day: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    kind: Literal["zone", "confirmed"]
+    state: Literal["new", "watch", "done", "archive"]
+
+
+@app.put("/api/review")
+def review_signal(item: Review):
+    scanner = app.state.scanner
+    with closing(sqlite3.connect(scanner.path)) as db:
+        key = (item.symbol, item.day, item.kind)
+        if not db.execute(
+            "SELECT 1 FROM alerts WHERE symbol=? AND day=? AND kind=?", key
+        ).fetchone():
+            raise HTTPException(404, "Signal fehlt.")
+        with db:
+            db.execute(
+                "INSERT OR REPLACE INTO reviews VALUES(?,?,?,?)", (*key, item.state)
+            )
+        scanner.events = alerts.history(db, scanner.assets)
+    return {"ok": True}
 
 
 class Certificate(BaseModel):
@@ -220,6 +255,25 @@ class PushEndpoint(BaseModel):
     endpoint: str = Field(max_length=2048, pattern=r"^https://")
 
 
+class PushPriority(PushEndpoint):
+    symbols: list[str] = Field(max_length=200)
+
+
+@app.post("/api/push/priority")
+def push_priority(priority: PushPriority):
+    symbols = sorted(set(priority.symbols).intersection(app.state.scanner.assets))
+    with closing(sqlite3.connect(app.state.scanner.path)) as db, db:
+        if not db.execute(
+            "SELECT 1 FROM push_subscriptions WHERE endpoint=?", (priority.endpoint,)
+        ).fetchone():
+            raise HTTPException(404, "Gerät fehlt.")
+        db.execute(
+            "INSERT OR REPLACE INTO push_priority VALUES(?,?)",
+            (priority.endpoint, json.dumps(symbols)),
+        )
+    return {"ok": True}
+
+
 @app.get("/api/push/key")
 async def push_key():
     return {"publicKey": await asyncio.to_thread(push.public_key, DATA)}
@@ -238,6 +292,20 @@ async def push_unsubscribe(sub: PushEndpoint):
     with closing(sqlite3.connect(app.state.scanner.path)) as db:
         push.unsubscribe(db, sub.endpoint)
     return {"ok": True}
+
+
+@app.get("/api/company/{symbol}")
+def company_data(symbol: str):
+    asset = app.state.scanner.assets.get(symbol)
+    if not asset or "Sector Universe" not in asset["groups"]:
+        raise HTTPException(404, "Nur für Aktien verfügbar.")
+    try:
+        result = fundamentals.company(symbol, asset["etf"])
+    except Exception:  # noqa: BLE001 - upstream errors can contain private details
+        result = None
+    if not result:
+        raise HTTPException(503, "Kein Jahresabschluss verfügbar.")
+    return result
 
 
 @app.get("/api/intraday/{symbol}")

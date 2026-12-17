@@ -12,7 +12,7 @@ from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from py_vapid import Vapid
 from pywebpush import WebPushException, webpush
 
-from . import preferences
+from . import digest, preferences
 
 logger = logging.getLogger(__name__)
 MAX_SUBSCRIPTIONS = 10
@@ -23,6 +23,7 @@ def init(db: sqlite3.Connection):
     db.executescript("""
         CREATE TABLE IF NOT EXISTS push_subscriptions(
             endpoint TEXT PRIMARY KEY, p256dh TEXT NOT NULL, auth TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS push_priority(endpoint TEXT PRIMARY KEY, symbols TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS push_sent(alert_rowid INTEGER PRIMARY KEY);
     """)
 
@@ -44,7 +45,9 @@ def _vapid(data_dir: Path) -> Vapid:
 
 
 def public_key(data_dir: Path) -> str:
-    raw = _vapid(data_dir).public_key.public_bytes(Encoding.X962, PublicFormat.UncompressedPoint)
+    raw = _vapid(data_dir).public_key.public_bytes(
+        Encoding.X962, PublicFormat.UncompressedPoint
+    )
     return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
 
 
@@ -57,13 +60,15 @@ def subscribe(db: sqlite3.Connection, endpoint: str, p256dh: str, auth: str) -> 
         return False
     with db:
         db.execute(
-            "INSERT OR REPLACE INTO push_subscriptions VALUES(?,?,?)", (endpoint, p256dh, auth)
+            "INSERT OR REPLACE INTO push_subscriptions VALUES(?,?,?)",
+            (endpoint, p256dh, auth),
         )
     return True
 
 
 def unsubscribe(db: sqlite3.Connection, endpoint: str):
     with db:
+        db.execute("DELETE FROM push_priority WHERE endpoint=?", (endpoint,))
         db.execute("DELETE FROM push_subscriptions WHERE endpoint=?", (endpoint,))
 
 
@@ -77,7 +82,10 @@ def _payload(asset_symbol: str, kind: str, text: str) -> str:
     if price and relative:
         pattern = heading.partition("Umkehr bestätigt (")[2].removesuffix(")")
         volume = relative.replace(" × 20-Tage-Schnitt", "× Ø (20 Tage)")
-        body = " · ".join(filter(None, [pattern, f"Schluss {price}"])) + f"\nVolumen {volume}"
+        body = (
+            " · ".join(filter(None, [pattern, f"Schluss {price}"]))
+            + f"\nVolumen {volume}"
+        )
     return json.dumps(
         {
             "title": f"{asset_symbol} · {signal}",
@@ -89,28 +97,53 @@ def _payload(asset_symbol: str, kind: str, text: str) -> str:
     )
 
 
+def payloads(items, favorites):
+    batch = []
+    for item in items:
+        if item.kind == "confirmed" and item.symbol in favorites:
+            yield _payload(item.symbol, item.kind, item.text)
+        else:
+            batch.append(item)
+    if len(batch) == 1:
+        item = batch[0]
+        yield _payload(item.symbol, item.kind, item.text)
+    elif batch:
+        yield json.dumps(
+            {
+                "title": f"{len(batch)} neue Signale",
+                "body": digest.summary(batch),
+                "url": "/#alarme",
+                "tag": f"signals-{max(s.rowid for s in batch)}",
+            },
+            ensure_ascii=False,
+        )
+
+
 def deliver(db: sqlite3.Connection, data_dir: Path, symbols) -> int:
-    """Sendet jeden neuen Alarm einmal an alle Geräte. Ohne Geräte gilt der Alarm trotzdem als erledigt."""
-    rows = db.execute(
-        """SELECT rowid, symbol, kind, text FROM alerts
+    """Group new signals by device. Never replay muted signals after switching back on."""
+    rows = [
+        digest.Signal(*row)
+        for row in db.execute(
+            """SELECT rowid, symbol, kind, text FROM alerts
            WHERE status IN ('pending','local')
            AND rowid NOT IN (SELECT alert_rowid FROM push_sent)
-           ORDER BY day, rowid"""
-    ).fetchall()
-    subscriptions = db.execute("SELECT endpoint, p256dh, auth FROM push_subscriptions").fetchall()
+           ORDER BY day DESC, rowid"""
+        )
+    ]
+    settings = preferences.read(db)
+    selected = [s for s in rows if digest.allowed(s, symbols, settings, "push")]
+    subscriptions = db.execute("""SELECT endpoint, p256dh, auth, symbols FROM push_subscriptions
+        LEFT JOIN push_priority USING(endpoint)""").fetchall()
     sent = 0
-    for rowid, symbol, kind, text in rows:
-        if symbol not in symbols:
-            continue
-        active = preferences.read(db).get("push_" + kind, True)
-        for endpoint, p256dh, auth in (subscriptions if active else []):
+    for endpoint, p256dh, auth, favorites in subscriptions:
+        for payload in payloads(selected, json.loads(favorites or "[]")):
             try:
                 webpush(
                     subscription_info={
                         "endpoint": endpoint,
                         "keys": {"p256dh": p256dh, "auth": auth},
                     },
-                    data=_payload(symbol, kind, text),
+                    data=payload,
                     vapid_private_key=str(_key_path(data_dir)),
                     vapid_claims={"sub": SITE_URL},
                     ttl=3600,
@@ -121,10 +154,16 @@ def deliver(db: sqlite3.Connection, data_dir: Path, symbols) -> int:
                 # 404/410: Gerät hat das Abo entfernt, dann nicht weiter senden.
                 if exc.response is not None and exc.response.status_code in (404, 410):
                     unsubscribe(db, endpoint)
+                    break
                 else:
-                    logger.warning("Web-Push fehlgeschlagen (Status %s)", getattr(exc.response, "status_code", "–"))
+                    logger.warning(
+                        "Web-Push fehlgeschlagen (Status %s)",
+                        getattr(exc.response, "status_code", "–"),
+                    )
             except Exception:  # noqa: BLE001 - Netzfehler dürfen den Scan nicht abbrechen
                 logger.warning("Web-Push nicht zustellbar")
-        with db:
-            db.execute("INSERT OR IGNORE INTO push_sent VALUES(?)", (rowid,))
+    with db:
+        db.executemany(
+            "INSERT OR IGNORE INTO push_sent VALUES(?)", [(s.rowid,) for s in rows]
+        )
     return sent

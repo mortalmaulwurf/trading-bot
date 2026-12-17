@@ -17,6 +17,10 @@
     <script defer src="/personal.js"></script>
     <script defer src="/journal.js"></script>
     <link rel="stylesheet" href="/journal.css" />
+    <script defer src="/company.js"></script>
+    <link rel="stylesheet" href="/company.css" />
+    <link rel="stylesheet" href="/signals.css" />
+    <script defer src="/signals.js"></script>
     <script defer src="/app.js"></script>
     <script defer src="/push.js"></script>
   </head>
@@ -27,7 +31,7 @@
         <nav aria-label="Hauptmenü">
           <a href="#uebersicht" data-icon="grid">Übersicht</a>
           <a href="#sektoren" data-icon="map">Sektoren</a>
-          <a href="#alarme" data-icon="bell">Alarme</a>
+          <a href="#alarme" data-icon="bell">Signale</a>
           <a href="#tagebuch" data-icon="book">Journal</a>
         </nav>
         <div class="utilities">
@@ -58,12 +62,14 @@
       <div class="sample">
         <img src="/apple-touch-icon.png" alt="" width="42" height="42" />
         <div><small>Marktradar · Beispiel</small>
-          <strong id="sample-title">SAP.DE · Umkehr bestätigt</strong>
-          <span id="sample-body">Hammer · Schluss 185,40 EUR<br />Volumen 1,42× Ø (20 Tage)</span>
+          <strong id="sample-title">4 neue Signale</strong>
+          <span id="sample-body">Bestätigt (1) · AMZN<br />Zone (3) · NEE, EOG, XOM<br />Volumen über Ø (20 Tage) · 2/4</span>
         </div>
       </div>
-      <p>Du erhältst nach Börsenschluss eine Nachricht, wenn ein Wert die Zone erreicht oder eine Umkehr bestätigt ist. Ein Tipp öffnet den Chart.</p>
+      <p>Mehrere Signale pro Scan kommen zusammen. Ein Tipp öffnet die Übersicht, bei einem einzelnen Signal direkt den Chart.</p>
       <p id="push-status" role="status"></p>
+      <label id="priority-label" hidden><input type="checkbox" id="priority"> Bestätigte Favoriten einzeln melden
+        <small>Dafür werden die Favoritenkürzel dieses Geräts auf der NAS gespeichert.</small></label>
       <button id="push-action" hidden></button>
       <button id="push-test" hidden>Beispiel auf diesem Gerät anzeigen</button>
     </dialog>

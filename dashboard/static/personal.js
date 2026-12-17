@@ -10,7 +10,9 @@ function readBook() {
 }
 function saveBook(book) {
   try {
+    const changed = JSON.stringify(readBook().stars) !== JSON.stringify(book.stars);
     localStorage.setItem(storageKey, JSON.stringify(book));
+    if (changed) window.dispatchEvent(new Event("stars-changed"));
     return true;
   } catch {
     alert("Speichern fehlgeschlagen. Bitte Browserspeicher prüfen.");

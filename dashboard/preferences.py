@@ -11,6 +11,8 @@ def read(db):
     )
     defaults = dict.fromkeys(SIGNALS, True)
     defaults.update(
+        push_etf=False,
+        telegram_etf=False,
         morning=os.getenv("MORNING_REPORT") == "1",
         weekly=os.getenv("WEEKLY_ROTATION") == "1",
     )

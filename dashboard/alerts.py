@@ -5,7 +5,7 @@ import json
 import os
 import sqlite3
 
-from . import preferences
+from . import digest, preferences
 
 
 def enabled():
@@ -52,7 +52,13 @@ def message(asset, event):
     )
 
 
+def init_reviews(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS reviews(
+            symbol TEXT, day TEXT, kind TEXT, state TEXT, PRIMARY KEY(symbol,day,kind))""")
+
+
 def init(db: sqlite3.Connection):
+    init_reviews(db)
     db.executescript("""
         CREATE TABLE IF NOT EXISTS snapshots(symbol TEXT PRIMARY KEY, day TEXT, data TEXT);
         CREATE TABLE IF NOT EXISTS alerts(symbol TEXT, day TEXT, kind TEXT, text TEXT, status TEXT,
@@ -72,10 +78,15 @@ def record(db, asset, data, events):
             fresh = event["day"] > last[0] if last else event["day"] == data["day"]
             notify = enabled() and channels.get("telegram_" + event["kind"], True)
             status = ("pending" if notify else "local") if fresh else "history"
-            db.execute(
+            inserted = db.execute(
                 "INSERT OR IGNORE INTO alerts VALUES(?,?,?,?,?)",
                 (symbol, event["day"], event["kind"], message(asset, event), status),
             )
+            if inserted.rowcount and fresh:
+                db.execute(
+                    "INSERT OR IGNORE INTO reviews VALUES(?,?,?,'new')",
+                    (symbol, event["day"], event["kind"]),
+                )
         db.execute(
             "INSERT OR REPLACE INTO snapshots VALUES(?,?,?)",
             (symbol, data["day"], json.dumps(data, allow_nan=False)),
@@ -85,27 +96,61 @@ def record(db, asset, data, events):
 def deliver(db, symbols):
     if not enabled():
         return
-    for rowid, symbol, kind, text in db.execute(
-        "SELECT rowid, symbol, kind, text FROM alerts WHERE status='pending' ORDER BY day"
-    ).fetchall():
-        if symbol not in symbols:
-            continue
-        if not preferences.read(db).get("telegram_" + kind, True):
-            with db:
-                db.execute("UPDATE alerts SET status='local' WHERE rowid=?", (rowid,))
-            continue
-        if not send(text):
-            break  # Beim nächsten Durchlauf erneut versuchen.
+    settings = preferences.read(db)
+    selected = []
+    with db:
+        for record in db.execute(
+            "SELECT rowid, symbol, kind, text FROM alerts WHERE status='pending' ORDER BY day DESC"
+        ).fetchall():
+            item = digest.Signal(*record)
+            if digest.allowed(item, symbols, settings, "telegram"):
+                selected.append(item)
+            else:
+                db.execute(
+                    "UPDATE alerts SET status='local' WHERE rowid=?", (item.rowid,)
+                )
+    if not selected:
+        return
+    text = (
+        selected[0].text
+        if len(selected) == 1
+        else f"Marktradar · {len(selected)} Signale\n" + digest.summary(selected, 30)
+    )
+    if send(text):
         with db:
-            db.execute("UPDATE alerts SET status='sent' WHERE rowid=?", (rowid,))
+            db.executemany(
+                "UPDATE alerts SET status='sent' WHERE rowid=?",
+                [(s.rowid,) for s in selected],
+            )
 
 
 def history(db, symbols):
+    init_reviews(db)
     results = db.execute(
-        "SELECT symbol, day, kind, text, status FROM alerts ORDER BY day DESC, rowid DESC"
+        """SELECT a.symbol, a.day, a.kind, a.text, a.status, r.state
+           FROM alerts a LEFT JOIN reviews r USING(symbol,day,kind)
+           ORDER BY a.day DESC, a.rowid DESC"""
     )
-    return [
-        {"symbol": s, "day": day, "kind": k, "text": t, "status": status}
-        for s, day, k, t, status in results
-        if s in symbols
-    ][:100]
+    events = []
+    for s, day, k, text, status, state in results:
+        if s not in symbols or (
+            len(events) >= 100 and state not in ("watch", "archive")
+        ):
+            continue
+        if not state:
+            state = (
+                "new"
+                if status != "history" and (not events or day == events[0]["day"])
+                else "history"
+            )
+        events.append(
+            {
+                "symbol": s,
+                "day": day,
+                "kind": k,
+                "text": text,
+                "status": status,
+                "state": state,
+            }
+        )
+    return events
