@@ -1,20 +1,36 @@
 "use strict";
 
-// Hell- oder Dunkelansicht. Die Wahl bleibt im Browser gespeichert, der Start ist dunkel.
-const themeButton = document.getElementById("theme");
-
-function applyTheme(theme) {
-  document.documentElement.dataset.theme = theme;
-  document.querySelector('meta[name="theme-color"]').content = theme === "light" ? "#f4f6fa" : "#0c1016";
-  if (themeButton) themeButton.textContent = theme === "light" ? "Dunkel" : "Hell";
+// Vor dem ersten Zeichnen setzen, damit beim Laden kein Farbwechsel aufblitzt.
+(() => {
+  const system = matchMedia("(prefers-color-scheme: light)");
+  let choice;
   try {
-    localStorage.setItem("theme", theme);
+    choice = localStorage.getItem("theme");
   } catch {
-    // Ohne Speicher gilt die Wahl nur für diesen Besuch.
+    // Ohne lokalen Speicher gilt die Wahl nur für diesen Besuch.
   }
-}
-
-themeButton?.addEventListener("click", () =>
-  applyTheme(document.documentElement.dataset.theme === "light" ? "dark" : "light"),
-);
-applyTheme(document.documentElement.dataset.theme === "light" ? "light" : "dark");
+  function apply() {
+    const light = choice ? choice === "light" : system.matches;
+    document.documentElement.dataset.theme = light ? "light" : "dark";
+    document.querySelector('meta[name="theme-color"]').content = light ? "#ffffff" : "#10151d";
+    const button = document.getElementById("theme");
+    if (button) {
+      button.setAttribute("aria-checked", String(!light));
+      button.title = light ? "Dunkelmodus einschalten" : "Hellmodus einschalten";
+    }
+  }
+  apply();
+  system.addEventListener("change", apply);
+  document.addEventListener("DOMContentLoaded", () => {
+    apply();
+    document.getElementById("theme").addEventListener("click", () => {
+      choice = document.documentElement.dataset.theme === "light" ? "dark" : "light";
+      apply();
+      try {
+        localStorage.setItem("theme", choice);
+      } catch {
+        // Privater Modus ohne Speicher.
+      }
+    });
+  });
+})();

@@ -124,7 +124,7 @@ let data,
   direction = 1;
 let observer;
 const intradayCache = {};
-const list =(i) => data.assets.filter((a) => a.groups.includes(groups[i]));
+const list = (i) => data.assets.filter((a) => a.groups.includes(groups[i]));
 const benchmark = () => data.assets.find((a) => a.benchmark);
 function styleTabs() {
   const styles = [
@@ -166,9 +166,22 @@ function shortlist() {
       `<small>${data.busy ? "Kurse werden geprüft …" : "Keine passenden Aktien mit aktuellen Kursen."}</small>`
     }</div></div></section>`;
 }
+const intervals = [
+  ["1h", "1 Stunde"],
+  ["4h", "4 Stunden"],
+  ["1D", "1 Tag"],
+];
+function intervalButtons(quick = false) {
+  return intervals
+    .map(
+      ([tf, label]) =>
+        `<button data-tf="${tf}" title="${label}" aria-label="${quick ? "Chart öffnen, " : ""}${label}" aria-pressed="${tf === timeframe}">${tf === "1D" ? "1T" : tf}</button>`,
+    )
+    .join("");
+}
 let onlyStars = false;
 function overview() {
-  $("#view").innerHTML = `${shortlist()}<div class="workspace">
+  $("#view").innerHTML = `<div id="jump"></div>${shortlist()}<div class="workspace">
       <section class="panel table">
         <div class="toolbar">
           <div class="switch">${groups.map((g, i) => `<button data-group="${i}" aria-pressed="${group === i}">${g}<b>${list(i).length}</b></button>`).join("")}</div>
@@ -262,6 +275,10 @@ function detail() {
   observer?.disconnect();
   const a = data.assets.find((x) => x.symbol === active);
   const el = $("#details");
+  if (!el) return;
+  $("#jump").innerHTML = a?.bars
+    ? `<span>${icon("candles", 18)} ${escapeText(a.symbol)} · Chart</span><div class="periods intervals">${intervalButtons(true)}</div>`
+    : "";
   if (!a) {
     el.innerHTML = "";
     return;
@@ -282,23 +299,21 @@ function detail() {
           : a.distance > 0
             ? "Über der Zone"
             : "Unter der Zone";
+  const dayStatus = `<span class="pill ${a.confirmed ? "success" : a.inside ? "touch" : ""}">${status}</span>`;
   el.innerHTML = `<section class="panel chartcard">
-      <div class="section"><div class="identity">${badge(a)}<div><div class="section"><h2>${escapeText(a.symbol)}</h2>${starButton(a.symbol)}</div><small>${escapeText(a.name)} · ${dateLabel(a.day)}</small></div></div>
-      <span class="pill ${a.confirmed ? "success" : a.inside ? "touch" : ""}">${status}</span></div>
-      <div class="quotehead"><div class="current">${price(a.price)} <small>${a.currency}</small></div>
+      <div class="section"><div class="identity">${badge(a)}<div><div class="section"><h2>${escapeText(a.symbol)}</h2>${starButton(a.symbol)}</div><small>${escapeText(a.name)}${timeframe === "1D" ? " · " + dateLabel(a.day) : ""}</small></div></div>
+      ${timeframe === "1D" ? dayStatus : `<span class="intraday-tag">${timeframe} · Schluss</span>`}</div>
+      <div class="quotehead"><div class="current"><span id="last-price">${timeframe === "1D" ? price(a.price) : "–"}</span> <small>${a.currency}</small></div>
         <span class="${color(a.performance)}">${pct(a.performance)} <small>3 Mon.</small></span></div>
       ${comparison(a)}
       <div class="section controls-chart">
-        <div class="periods" aria-label="Zeitrahmen">${[
-          ["1D", "Tag"],
-          ["1h", "1 Std."],
-          ["4h", "4 Std."],
-        ]
-          .map(([t, label]) => `<button data-tf="${t}" aria-pressed="${t === timeframe}">${label}</button>`)
-          .join("")}</div>
+        <div class="periods intervals" role="group" aria-label="Kerzenintervall">${intervalButtons()}</div>
+        <div class="charttypes">${["candles", "line"].map((n, i) => `<button data-chart="${n}" aria-pressed="${Boolean(i) === line}" aria-label="${i ? "Linienchart" : "Kerzenchart"}">${icon(n, 17)}</button>`).join("")}</div>
+      </div>
+      <div class="range-row">
         ${
           timeframe === "1D"
-            ? `<div class="periods">${[
+            ? `<div class="periods" role="group" aria-label="Zeitraum">${[
                 [22, "1M"],
                 [64, "3M"],
                 [126, "6M"],
@@ -306,11 +321,16 @@ function detail() {
               ]
                 .map(([n, t]) => `<button data-days="${n}" aria-pressed="${n === days}">${t}</button>`)
                 .join("")}</div>`
-            : ""
+            : '<small id="bar-stamp">Schluss der letzten Kerze</small>'
         }
-        <div class="charttypes">${["candles", "line"].map((n, i) => `<button data-chart="${n}" aria-pressed="${Boolean(i) === line}" aria-label="${i ? "Linienchart" : "Kerzenchart"}">${icon(n, 17)}</button>`).join("")}</div>
       </div>
-      <div id="chart" tabindex="0" aria-label="Tageskurse, mit Pfeiltasten erkunden"></div>
+      <div id="chart" tabindex="0" aria-label="${timeframe === "1D" ? "Tageskurse" : timeframe + "-Kurse"}, mit Pfeiltasten erkunden"></div>
+      ${
+        timeframe === "1D"
+          ? ""
+          : `<div class="section day-summary"><strong>Tagesanalyse · ${dateLabel(a.day)}</strong>${dayStatus}</div>
+        <small class="daily-note">Zone, Signale und Risiko basieren auf dem Tageschart.</small>`
+      }
       <div class="legend">${
         z
           ? `<span><i></i>${hint("Zone")} ${price(z.bottom)} – ${price(z.top)}</span>
@@ -337,27 +357,55 @@ const notice = (el, text) => {
   el.innerHTML = `<p class="notice">${text}</p>`;
 };
 function drawSelected(el, a) {
+  if (!el.isConnected) return;
   if (timeframe === "1D") return drawChart(el, a, days, line);
   const key = `${a.symbol}|${timeframe}`;
   const entry = intradayCache[key];
   if (entry?.bars && Date.now() - entry.at < INTRADAY_TTL) {
-    if (!entry.bars.length) return notice(el, "Intraday-Kurse sind gerade nicht verfügbar.");
-    return drawChart(el, { ...a, bars: entry.bars, boxes: [], intraday: true }, entry.bars.length, line);
+    if (!entry.bars.length) {
+      notice(el, entry.message);
+      const retry = document.createElement("button");
+      retry.textContent = "Erneut laden";
+      retry.onclick = () => {
+        delete intradayCache[key];
+        detail();
+      };
+      el.append(retry);
+      return;
+    }
+    const last = entry.bars.at(-1),
+      close = last[4];
+    $("#last-price").textContent = price(close);
+    $("#bar-stamp").textContent = `${timeframe} · Kerzenbeginn ${timeLabel(last[0])}`;
+    return drawChart(
+      el,
+      { ...a, price: close, zone: null, bars: entry.bars, boxes: [], intraday: true },
+      el.clientWidth < 450 ? 40 : 72,
+      line,
+    );
   }
   notice(el, "Kurse werden geladen …");
   if (entry?.loading) return;
   intradayCache[key] = { loading: true, at: Date.now() };
   const requested = timeframe;
   fetch(`/api/intraday/${encodeURIComponent(a.symbol)}?tf=${requested}`, { cache: "no-store" })
-    .then((response) => (response.ok ? response.json() : Promise.reject()))
+    .then((response) => {
+      if (!response.ok) throw Error(String(response.status));
+      return response.json();
+    })
     .then((json) => {
+      if (!json.bars?.length) throw Error("empty");
       intradayCache[key] = { bars: json.bars, at: Date.now() };
     })
-    .catch(() => {
-      intradayCache[key] = { bars: [], at: Date.now() };
+    .catch((error) => {
+      const message =
+        error.message === "404"
+          ? "Stundenchart fehlt auf dem Server. Bitte die Dashboard-Version prüfen."
+          : "Keine Stundenkurse verfügbar. Prüfe die Verbindung oder lade erneut.";
+      intradayCache[key] = { bars: [], message, at: Date.now() };
     })
     .finally(() => {
-      if (active === a.symbol && timeframe === requested) detail();
+      if (active === a.symbol && timeframe === requested && $("#chart")) drawSelected($("#chart"), a);
     });
 }
 
@@ -475,7 +523,7 @@ function alertsView() {
   const labels = { local: "Lokal", pending: "Versand ausstehend", history: "Historisch", sent: "Gesendet" };
   $("#view").innerHTML = `<section class="panel log">
       <div class="section"><h2>Telegram</h2><span class="pill ${data.telegram ? "success" : ""}">${data.telegram ? "Konfiguriert" : "Inaktiv"}</span></div>
-      <p>${data.telegram ? "Neue Alarme werden an den konfigurierten Chat gesendet." : "Alarme bleiben lokal. Für Telegram hinterlegst du Bot-Token und Chat-ID auf dem NAS."} Die Auswertung erfolgt nach Börsenschluss. Es werden keine Orders platziert.</p>
+      <p>${data.telegram ? "Neue Alarme werden an den konfigurierten Chat gesendet." : "Telegram ist ausgeschaltet. Für Telegram hinterlegst du Bot-Token und Chat-ID auf dem NAS."} Die Auswertung erfolgt nach Börsenschluss. Es werden keine Orders platziert.</p>
       <div class="section"><h3>Letzte Signale</h3><select aria-label="Alarmtyp" id="kind"><option value="">Alle Signale</option><option value="zone">Zone erreicht</option><option value="confirmed">Umkehr bestätigt</option></select></div>
       <div id="events"></div></section>`;
   const update = () => {
@@ -629,8 +677,11 @@ document.addEventListener("click", (e) => {
     detail();
   }
   if (d.tf) {
+    const jump = button.closest("#jump");
     timeframe = d.tf;
     detail();
+    if (jump) $("#details").scrollIntoView({ block: "start" });
+    document.querySelector(`#details [data-tf="${timeframe}"]`)?.focus({ preventScroll: true });
   }
   if (button.id === "find" || button.id === "filters") {
     $(".controls").hidden = false;
@@ -683,7 +734,11 @@ async function load() {
     if ($(".calculator[open]")) return setTimeout(load, 15000);
     // Link aus einer Benachrichtigung öffnet direkt die Detailansicht des Symbols.
     const deepLink = new URLSearchParams(location.search).get("symbol");
-    if (!data && deepLink && next.assets.some((a) => a.symbol === deepLink)) active = deepLink;
+    const linked = !data && deepLink && next.assets.find((a) => a.symbol === deepLink);
+    if (linked) {
+      active = linked.symbol;
+      group = Number(linked.groups.includes(groups[1]));
+    }
     if (
       disconnected ||
       !data ||
@@ -698,6 +753,7 @@ async function load() {
       disconnected = false;
       data = next;
       render();
+      if (linked) $("#details")?.scrollIntoView({ block: "start" });
       if (controlsOpen && $(".controls")) $(".controls").hidden = false;
       if (scrollTop && $(".scroll")) $(".scroll").scrollTop = scrollTop;
       if (focus.matches("#filter,#query,#kind")) {

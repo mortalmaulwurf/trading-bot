@@ -6,6 +6,7 @@ import logging
 import os
 import sqlite3
 from pathlib import Path
+from urllib.parse import urlencode
 
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from py_vapid import Vapid
@@ -64,24 +65,39 @@ def unsubscribe(db: sqlite3.Connection, endpoint: str):
         db.execute("DELETE FROM push_subscriptions WHERE endpoint=?", (endpoint,))
 
 
-def _payload(asset_symbol: str, text: str) -> str:
-    title, _, body = text.partition("\n")
+def _payload(asset_symbol: str, kind: str, text: str) -> str:
+    """Kurze Sperrbildschirmfassung des gespeicherten Alarms, auch für alte Einträge."""
+    heading, _, body = text.partition("\n")
+    signal = "Umkehr bestätigt" if kind == "confirmed" else "Zone erreicht"
+    price_line, _, volume_line = body.partition("\n")
+    price = price_line.partition(" · Schluss ")[2]
+    relative = volume_line.partition(" · ")[2]
+    if price and relative:
+        pattern = heading.partition("Umkehr bestätigt (")[2].removesuffix(")")
+        volume = relative.replace(" × 20-Tage-Schnitt", "× Ø (20 Tage)")
+        body = " · ".join(filter(None, [pattern, f"Schluss {price}"])) + f"\nVolumen {volume}"
     return json.dumps(
-        {"title": title, "body": body, "url": f"/?symbol={asset_symbol}"}, ensure_ascii=False
+        {
+            "title": f"{asset_symbol} · {signal}",
+            "body": body,
+            "url": "/?" + urlencode({"symbol": asset_symbol}),
+            "tag": f"{asset_symbol}-{kind}",
+        },
+        ensure_ascii=False,
     )
 
 
 def deliver(db: sqlite3.Connection, data_dir: Path, symbols) -> int:
     """Sendet jeden neuen Alarm einmal an alle Geräte. Ohne Geräte gilt der Alarm trotzdem als erledigt."""
     rows = db.execute(
-        """SELECT rowid, symbol, text FROM alerts
+        """SELECT rowid, symbol, kind, text FROM alerts
            WHERE status IN ('pending','local')
            AND rowid NOT IN (SELECT alert_rowid FROM push_sent)
            ORDER BY day, rowid"""
     ).fetchall()
     subscriptions = db.execute("SELECT endpoint, p256dh, auth FROM push_subscriptions").fetchall()
     sent = 0
-    for rowid, symbol, text in rows:
+    for rowid, symbol, kind, text in rows:
         if symbol not in symbols:
             continue
         for endpoint, p256dh, auth in subscriptions:
@@ -91,7 +107,7 @@ def deliver(db: sqlite3.Connection, data_dir: Path, symbols) -> int:
                         "endpoint": endpoint,
                         "keys": {"p256dh": p256dh, "auth": auth},
                     },
-                    data=_payload(symbol, text),
+                    data=_payload(symbol, kind, text),
                     vapid_private_key=str(_key_path(data_dir)),
                     vapid_claims={"sub": SITE_URL},
                     ttl=3600,

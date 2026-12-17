@@ -82,8 +82,9 @@ class Scanner:
                     raise
                 except Exception:  # noqa: BLE001 - ein defektes Symbol darf den Scan nicht abbrechen
                     self.quotes[symbol] = {**self.quotes.get(symbol, {}), "error": True}
-            alerts.deliver(db, self.assets)
+            # Telegram setzt pending auf sent. Web-Push muss die neuen Signale vorher sehen.
             push.deliver(db, DATA, self.assets)
+            alerts.deliver(db, self.assets)
             briefing.deliver(db, self.assets, self.quotes)
             self.events = alerts.history(db, self.assets)
             self.updated = datetime.now(UTC).isoformat()

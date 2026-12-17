@@ -15,7 +15,8 @@ self.addEventListener("push", (event) => {
     self.registration.showNotification(data.title || "Marktradar", {
       body: data.body || "",
       icon: "/icon-192.png",
-      tag: data.url || "marktradar",
+      lang: "de",
+      tag: data.tag || data.url || "marktradar",
       data: { url: data.url || "/" },
     }),
   );
@@ -28,8 +29,7 @@ self.addEventListener("notificationclick", (event) => {
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
       const open = clients.find((client) => client.url.startsWith(self.location.origin));
       if (open) {
-        open.focus();
-        return open.navigate(target);
+        return open.navigate(target).then((client) => (client || open).focus());
       }
       return self.clients.openWindow(target);
     }),

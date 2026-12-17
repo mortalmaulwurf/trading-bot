@@ -465,3 +465,13 @@ Die Sektorrotation vergleicht zwei aufeinanderfolgende Zeiträume mit je 21 geme
 Für den Versand in der Projektdatei `.env` zusätzlich `MORNING_REPORT=1` setzen. Die vorhandenen Telegram-Umgebungsvariablen bleiben erforderlich. Nach dem Update im Synology Container Manager das Compose-Projekt neu bauen und mit aktualisierter Umgebung neu erstellen. Per Shell im Projektordner geht das mit `docker compose up -d --build`. Das Datenvolume behalten.
 
 Montag bis Freitag (auch an Feiertagen) beim ersten abgeschlossenen Scan ab 07 Uhr und vor 10 Uhr Berliner Zeit sendet das Dashboard Marktampel und bis zu fünf Aktien mit Zonenabstand und relativem Volumen. Ein erfolgreicher Versand wird in SQLite vermerkt. Bei Fehlern versucht es der nächste Scan im Zeitfenster erneut. Persönliche Browserdaten werden nicht übertragen. Mit `MORNING_REPORT=0` bleibt der Bericht aus, die bisherigen Einzelalarme laufen wie gewohnt weiter.
+
+### Darstellung, Stundencharts und iPhone-Mitteilungen
+
+Der Sonne-Mond-Schalter folgt anfangs der Geräteeinstellung. Eine eigene Wahl bleibt im Browser gespeichert. Im Chart stehen 1h, 4h und 1T für die Dauer einer Kerze. Auf schmalen Bildschirmen öffnet die Leiste über der Marktampel direkt den gewünschten Chart. 1M bis 1J bestimmen die sichtbare Spanne im Tageschart.
+
+Die NAS lädt stündliche Kurse bei Bedarf und speichert sie für 15 Minuten im Arbeitsspeicher. Vierstundenfenster beginnen mit der ersten gelieferten Stundenkerze des jeweiligen Börsentags. Das letzte Fenster eines Tages kann weniger Handelszeit umfassen. Es erscheint erst nach Ablauf des Zeitfensters. Der Kurs am Chart ist der Schluss der letzten abgeschlossenen Kerze. Zeiten erscheinen in der Zeitzone des Geräts. Signale, Vergleich zum SPY, Zonen und Risiko bleiben auf Tagesbasis.
+
+Für Web-Push auf dem iPhone ab iOS 16.4 die HTTPS-Adresse in Safari über „Teilen“ zum Home-Bildschirm hinzufügen. Dann das neue Symbol öffnen, die Glocke antippen und Push erlauben. Das Beispiel prüft die lokale Anzeige. Für den Empfang echter Signale braucht die NAS ausgehenden HTTPS-Zugriff zum Push-Dienst. Beim Öffnen des verlinkten Charts muss die NAS über WLAN oder VPN erreichbar sein. Web-Push läuft unabhängig vom Telegram-Versand. Der optionale Morgenbericht bleibt bei Telegram.
+
+Bei fehlenden Intervallen das Compose-Projekt mit aktuellem Quellcode und Abhängigkeiten über `docker compose up -d --build` neu bauen. Anschließend die Web-App schließen und neu öffnen. Unter `/api/intraday/AAPL?tf=1h` sollte eine Liste von Kerzen im Feld `bars` erscheinen.

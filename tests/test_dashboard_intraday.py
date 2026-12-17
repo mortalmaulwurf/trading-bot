@@ -6,7 +6,7 @@ import pandas as pd
 
 from dashboard import intraday
 
-UTC = dt.timezone.utc
+UTC = dt.UTC
 
 
 def hourly(start_hour: int, count: int) -> pd.DataFrame:
@@ -14,7 +14,9 @@ def hourly(start_hour: int, count: int) -> pd.DataFrame:
         dt.datetime(2026, 12, 16, start_hour, tzinfo=UTC), periods=count, freq="1h"
     )
     values = {"Open": 10.0, "High": 11.0, "Low": 9.0, "Close": 10.5, "Volume": 100.0}
-    return pd.DataFrame({key: [value] * count for key, value in values.items()}, index=index)
+    return pd.DataFrame(
+        {key: [value] * count for key, value in values.items()}, index=index
+    )
 
 
 class FinishedBarsTest(unittest.TestCase):
@@ -45,16 +47,44 @@ class BarsTest(unittest.TestCase):
     def test_result_is_cached_within_ttl(self):
         now = dt.datetime(2026, 12, 16, 18, 0, tzinfo=UTC)
         intraday._cache.clear()
-        with mock.patch.object(intraday, "fetch_intraday", return_value=hourly(12, 4)) as fetch:
+        with mock.patch.object(
+            intraday, "fetch_intraday", return_value=hourly(12, 4)
+        ) as fetch:
             first = intraday.bars("TEST", "1h", now)
             second = intraday.bars("TEST", "1h", now + dt.timedelta(minutes=5))
         self.assertEqual(fetch.call_count, 1)
         self.assertEqual(first, second)
 
+    def test_both_intervals_share_download_and_start_at_market_open(self):
+        intraday._cache.clear()
+        source = hourly(9, 7)
+        source.index += pd.Timedelta(minutes=30)
+        now = dt.datetime(2026, 12, 16, 16, 45, tzinfo=UTC)
+        with mock.patch.object(
+            intraday, "fetch_intraday", return_value=source
+        ) as fetch:
+            self.assertEqual(len(intraday.bars("HALF", "1h", now)), 7)
+            four = intraday.bars("HALF", "4h", now)
+        fetch.assert_called_once()
+        self.assertEqual(len(four), 1)
+        self.assertIn("T09:30", four[0][0])
+        self.assertEqual(four[0][5], 400)
+
+    def test_empty_result_can_be_retried(self):
+        intraday._cache.clear()
+        now = dt.datetime(2026, 12, 16, 18, tzinfo=UTC)
+        with mock.patch.object(
+            intraday, "fetch_intraday", side_effect=[pd.DataFrame(), hourly(12, 4)]
+        ):
+            self.assertFalse(intraday.bars("RETRY", "4h", now))
+            self.assertEqual(len(intraday.bars("RETRY", "4h", now)), 1)
+
     def test_empty_download_returns_no_bars(self):
         intraday._cache.clear()
         with mock.patch.object(intraday, "fetch_intraday", return_value=pd.DataFrame()):
-            result = intraday.bars("EMPTY", "4h", dt.datetime(2026, 12, 16, 18, 0, tzinfo=UTC))
+            result = intraday.bars(
+                "EMPTY", "4h", dt.datetime(2026, 12, 16, 18, 0, tzinfo=UTC)
+            )
         self.assertEqual(result, [])
 
 

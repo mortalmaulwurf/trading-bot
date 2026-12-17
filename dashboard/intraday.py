@@ -5,7 +5,7 @@ from threading import Lock
 
 import pandas as pd
 
-from src.data_fetcher import fetch_intraday, resample_to_4h
+from src.data_fetcher import fetch_intraday
 
 LOOKBACK_DAYS = 60
 TTL = dt.timedelta(minutes=15)
@@ -31,6 +31,17 @@ def rows(frame: pd.DataFrame) -> list:
     ]
 
 
+def resample_to_4h(hourly: pd.DataFrame) -> pd.DataFrame:
+    """Vierstundenfenster je Börsentag ab der ersten Stundenkerze, auch bei Zeitumstellung."""
+    if hourly.empty:
+        return hourly
+    starts = hourly.index.to_series().groupby(hourly.index.date).transform("min")
+    windows = starts + (hourly.index - starts).dt.floor("4h")
+    return hourly.groupby(windows).agg(
+        {"Open": "first", "High": "max", "Low": "min", "Close": "last", "Volume": "sum"}
+    )
+
+
 def bars(symbol: str, tf: str, now: dt.datetime | None = None) -> list:
     """Kerzen für 1h oder 4h. 4h entsteht erst aus abgeschlossenen 1h-Kerzen."""
     now = now or dt.datetime.now(dt.UTC)
@@ -41,13 +52,15 @@ def bars(symbol: str, tf: str, now: dt.datetime | None = None) -> list:
         return cached[1]
 
     raw = fetch_intraday(symbol, "1h", LOOKBACK_DAYS)
-    result: list = []
-    if not raw.empty:
-        hourly = finished(raw, now, STEPS["1h"])
-        frame = hourly if tf == "1h" else resample_to_4h(hourly)
-        if not frame.empty:
-            result = rows(finished(frame, now, STEPS[tf]))
-
+    if raw.empty:
+        return []
+    hourly = finished(raw.sort_index(), now, STEPS["1h"])
+    if hourly.empty:
+        return []
+    four = finished(resample_to_4h(hourly), now, STEPS["4h"])
+    results = {"1h": rows(hourly), "4h": rows(four)}
     with _lock:
-        _cache[key] = (now, result)
-    return result
+        for interval, candles in results.items():
+            if candles:
+                _cache[symbol, interval] = (now, candles)
+    return results[tf]

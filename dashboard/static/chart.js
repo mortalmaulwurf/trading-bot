@@ -74,17 +74,18 @@ function drawChart(el, asset, days, line) {
     if (Math.abs(cy - y(asset.price)) > 18)
       svg += `<text x="${w - 2}" y="${cy + 4}" text-anchor="end">${price(level)}</text>`;
   }
-  const ticks = w < 420 ? 4 : 5;
+  const ticks = Math.min(bars.length, asset.intraday ? (w < 430 ? 2 : 4) : w < 420 ? 4 : 5);
+  const inset = asset.intraday ? 42 : 21;
   for (let i = 0; i < ticks; i++) {
-    const j = Math.round((i * (bars.length - 1)) / (ticks - 1));
-    const left = Math.min(right - 20, Math.max(21, x(j)));
+    const j = Math.round((i * (bars.length - 1)) / Math.max(1, ticks - 1));
+    const left = Math.min(right - inset, Math.max(inset, x(j)));
     svg += `<text x="${left}" y="${h - 4}" text-anchor="middle">${label(bars[j][0])}</text>`;
   }
   if (z) {
     svg += `<rect x="0" width="${right}" y="${y(z.top)}" height="${y(z.bottom) - y(z.top)}" fill="#549dfc" fill-opacity=".15"/>
-        <path d="M0 ${y(z.top)}H${right} M0 ${y(z.bottom)}H${right}" stroke="#619cff" opacity=".58"/>
-        <path d="M0 ${y(z.val)}H${right}" stroke="#76afff" stroke-dasharray="3 4"/>
-        <path d="M0 ${y(z.poc)}H${right}" stroke="#edb955" stroke-dasharray="5 4"/>`;
+        <path d="M0 ${y(z.top)}H${right} M0 ${y(z.bottom)}H${right}" stroke="var(--c-70a6fa)" opacity=".58"/>
+        <path d="M0 ${y(z.val)}H${right}" stroke="var(--c-70a6fa)" stroke-dasharray="3 4"/>
+        <path d="M0 ${y(z.poc)}H${right}" stroke="var(--c-edbd70)" stroke-dasharray="5 4"/>`;
   }
   for (const p of boxes) {
     const left = x(p.start),
@@ -96,7 +97,7 @@ function drawChart(el, asset, days, line) {
       svg += `<rect x="${left}" y="${y(top)}" width="${width}" height="${y(base) - y(top)}" fill="${paint}" fill-opacity=".16" stroke="${paint}" stroke-opacity=".65"/>`;
     }
     if (p.maximum != null)
-      svg += `<path d="M${left} ${y(p.maximum)}h${width}" stroke="#ffb300" stroke-dasharray="3 3"/>`;
+      svg += `<path d="M${left} ${y(p.maximum)}h${width}" stroke="var(--c-ffc36a)" stroke-dasharray="3 3"/>`;
   }
   if (line) {
     const path = bars.map((b, i) => (i ? "L" : "M") + x(i) + " " + y(b[4])).join("");
@@ -104,7 +105,7 @@ function drawChart(el, asset, days, line) {
         <path d="${path}" stroke="var(--green)" stroke-width="2" fill="none" stroke-linejoin="round"/>`;
   }
   bars.forEach(([date, o, high, low, c, v, rev, confirmed], i) => {
-    const color = c >= o ? "#3cd6ae" : "#fc7180";
+    const color = c >= o ? "var(--up)" : "var(--down)";
     if (!line) {
       svg += `<path d="M${x(i)} ${y(high)}V${y(low)}" stroke="${color}" stroke-width="1"/>`;
       svg += pillar(x(i), y(Math.max(o, c)), Math.abs(y(o) - y(c)), color);
@@ -112,15 +113,15 @@ function drawChart(el, asset, days, line) {
     const vh = (34 * v) / maxVol;
     svg += pillar(x(i), h - 24 - vh, vh, color, 0.45);
     if (rev || confirmed)
-      svg += `<path d="M${x(i)} ${y(low) + 3}l4 7h-8Z" fill="${confirmed ? "var(--green)" : "#edb955"}"/>`;
+      svg += `<path d="M${x(i)} ${y(low) + 3}l4 7h-8Z" fill="${confirmed ? "var(--green)" : "var(--c-edbd70)"}"/>`;
   });
   const py = y(asset.price);
-  const paint = bars.at(-1)[4] >= bars.at(-1)[1] ? "#3cd6ae" : "#fc7180";
+  const paint = bars.at(-1)[4] >= bars.at(-1)[1] ? "var(--up)" : "var(--down)";
   el.innerHTML = `<svg width="${w}" height="${h}" role="img" aria-label="${asset.intraday ? "Intraday-Chart" : "Tageschart"} mit Volumen für ${bars.length} Kerzen">
         ${svg}<path d="M0 ${py}H${right}" stroke="${paint}" opacity=".7" stroke-dasharray="2 3"/>
         <rect x="${right}" width="55" y="${py - 10}" height="20" rx="4" fill="${paint}"/>
         <text x="${right + 27.5}" y="${py + 4}" text-anchor="middle" class="tag">${price(asset.price)}</text>
-        <path id="cross" stroke="#c7d6ed" opacity=".65" stroke-dasharray="3 4"/></svg><div id="quote" hidden></div>`;
+        <path id="cross" stroke="var(--muted)" opacity=".65" stroke-dasharray="3 4"/></svg><div id="quote" hidden></div>`;
   const box = el.querySelector("#quote"),
     cross = el.querySelector("#cross");
   function show(i) {
