@@ -8,6 +8,7 @@ from contextlib import asynccontextmanager, closing
 from dataclasses import asdict, replace
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.gzip import GZipMiddleware
@@ -16,7 +17,7 @@ from pydantic import BaseModel, Field
 
 from src.data_fetcher import fetch_daily
 
-from . import alerts, briefing
+from . import alerts, briefing, intraday
 from .market import ROOT, completed, fx_rates, watchlists
 from .sizing import Sizing, trade
 from .strategy import analyze
@@ -176,6 +177,18 @@ async def estimate(product: Certificate):
         plan["eur_per_unit"],
         product.ask_eur,
     )
+
+
+@app.get("/api/intraday/{symbol}")
+async def intraday_candles(symbol: str, tf: Literal["1h", "4h"] = "1h"):
+    """Stunden- oder 4-Stunden-Kerzen eines Watchlist-Symbols, nur abgeschlossene Kerzen."""
+    if symbol not in app.state.scanner.assets:
+        raise HTTPException(404, "Unbekanntes Symbol.")
+    try:
+        bars = await asyncio.to_thread(intraday.bars, symbol, tf)
+    except Exception:  # noqa: BLE001 - Fremdanbieter, Details nicht an den Browser geben
+        raise HTTPException(503, "Intraday-Kurse sind gerade nicht verfügbar.") from None
+    return {"symbol": symbol, "tf": tf, "bars": bars}
 
 
 app.mount("/", StaticFiles(directory=ROOT / "dashboard/static", html=True))
