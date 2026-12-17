@@ -741,7 +741,12 @@ async function load() {
     const response = await fetch("/api/dashboard", { cache: "no-store" });
     if (!response.ok) throw Error();
     const next = await response.json();
-    if ($(".calculator[open]")) return setTimeout(load, 15000);
+    if ($(".calculator[open], dialog[open]")) return setTimeout(load, 15000);
+    const uiVersion = $('meta[name="ui-version"]')?.content;
+    if (uiVersion && next.ui_version && next.ui_version !== uiVersion) {
+      location.reload();
+      return;
+    }
     // Link aus einer Benachrichtigung öffnet direkt die Detailansicht des Symbols.
     const deepLink = new URLSearchParams(location.search).get("symbol");
     const linked = !data && deepLink && next.assets.find((a) => a.symbol === deepLink);

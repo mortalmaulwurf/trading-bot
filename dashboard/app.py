@@ -1,8 +1,10 @@
 """Ein Hintergrundscan pro NAS, beliebig viele lesende Browser."""
 
 import asyncio
+import hashlib
 import json
 import os
+import re
 import sqlite3
 from contextlib import asynccontextmanager, closing
 from dataclasses import asdict, replace
@@ -12,6 +14,7 @@ from typing import Literal
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -137,6 +140,7 @@ async def dashboard():
         "events": scanner.events,
         "telegram": alerts.enabled(),
         "updated": scanner.updated,
+        "ui_version": UI_VERSION,
         "version": os.getenv("MARKTRADAR_VERSION", ""),
         "busy": scanner.busy,
         "failed": scanner.failed,
@@ -230,4 +234,28 @@ async def intraday_candles(symbol: str, tf: Literal["1h", "4h"] = "1h"):
     return {"symbol": symbol, "tf": tf, "bars": bars}
 
 
-app.mount("/", StaticFiles(directory=ROOT / "dashboard/static", html=True))
+STATIC = ROOT / "dashboard/static"
+
+
+def ui_version(directory: Path) -> str:
+    digest = hashlib.sha256(os.getenv("MARKTRADAR_VERSION", "").encode())
+    for path in sorted(directory.iterdir()):
+        if path.suffix in {".js", ".css", ".html"}:
+            digest.update(path.name.encode())
+            digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()[:16]
+
+
+UI_VERSION = ui_version(STATIC)
+
+
+@app.get("/")
+@app.get("/index.html")
+async def index():
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    html = html.replace("<head>", f'<head><meta name="ui-version" content="{UI_VERSION}">')
+    html = re.sub(r'(src|href)="(/[^"]+\.(?:js|css))"', rf'\1="\2?v={UI_VERSION}"', html)
+    return HTMLResponse(html, headers={"Cache-Control": "no-store"})
+
+
+app.mount("/", StaticFiles(directory=STATIC, html=True))

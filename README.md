@@ -552,6 +552,8 @@ Bei fehlenden Intervallen das Compose-Projekt mit aktuellem Quellcode und Abhän
 
 Das Skript `scripts/marktradar-update.sh` ist für die bestehende Installation unter `/volume1/docker/marktradar` mit dem separaten Git-Klon `/volume1/docker/marktradar-git`, dem Branch `feature/nas-dashboard`, dem Compose-Projekt `marktradar` und dem Volume `marktradar_dashboard-data` ausgelegt. Es benötigt Docker Compose v2 und einen sauberen Git-Klon mit Lesezugriff ohne interaktive Passwortabfrage. Nur vertrauenswürdige Administratoren dürfen Projekt und Git-Klon ändern. Das Skript installiert den aktuellen Stand des Branches ohne zusätzliche Release-Prüfung.
 
+Nach dem ersten Update mit dieser Funktion die Seite einmal neu öffnen. Bei weiteren Updates erkennt ein offener Tab die neue Oberfläche beim nächsten Datenabruf (normalerweise innerhalb einer Minute). Der Browser lädt die Seite und die zugehörigen Skripte und Styles automatisch neu. Geöffnete Dialoge und der Produktrechner verschieben das Neuladen bis zum Schließen. Die Installation auf der NAS bleibt manuell.
+
 Einmalig per SSH als Besitzer des Klons ausführen. Nach Änderungen am Update-Skript selbst die Installation wiederholen. Die Kopie außerhalb des Klons verhindert, dass sich das laufende Skript beim Git-Abruf selbst überschreibt.
 
 ```sh
