@@ -136,6 +136,7 @@ async def dashboard():
         "events": scanner.events,
         "telegram": alerts.enabled(),
         "updated": scanner.updated,
+        "version": os.getenv("MARKTRADAR_VERSION", ""),
         "busy": scanner.busy,
         "failed": scanner.failed,
     }

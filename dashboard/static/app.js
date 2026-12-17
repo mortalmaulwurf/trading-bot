@@ -577,6 +577,7 @@ function render() {
       new Date(data.updated).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) +
       " Uhr"
     : "";
+  if (data.version) $("#foot").textContent += " · Version " + data.version;
   $("#warning").textContent = data.failed
     ? "Scan fehlgeschlagen. Speicher und Konfiguration prüfen."
     : errors

@@ -520,3 +520,26 @@ Die NAS lädt stündliche Kurse bei Bedarf und speichert sie für 15 Minuten im 
 Für Web-Push auf dem iPhone ab iOS 16.4 die HTTPS-Adresse in Safari über „Teilen“ zum Home-Bildschirm hinzufügen. Dann das neue Symbol öffnen, die Glocke antippen und Push erlauben. Das Beispiel prüft die lokale Anzeige. Für den Empfang echter Signale braucht die NAS ausgehenden HTTPS-Zugriff zum Push-Dienst. Beim Öffnen des verlinkten Charts muss die NAS über WLAN oder VPN erreichbar sein. Web-Push läuft unabhängig vom Telegram-Versand. Der optionale Morgenbericht bleibt bei Telegram.
 
 Bei fehlenden Intervallen das Compose-Projekt mit aktuellem Quellcode und Abhängigkeiten über `docker compose up -d --build` neu bauen. Anschließend die Web-App schließen und neu öffnen. Unter `/api/intraday/AAPL?tf=1h` sollte eine Liste von Kerzen im Feld `bars` erscheinen.
+
+### Marktradar mit einem Klick im DSM-Aufgabenplaner aktualisieren
+
+Das Skript `scripts/marktradar-update.sh` ist für die bestehende Installation unter `/volume1/docker/marktradar` mit dem separaten Git-Klon `/volume1/docker/marktradar-git`, dem Branch `feature/nas-dashboard`, dem Compose-Projekt `marktradar` und dem Volume `marktradar_dashboard-data` ausgelegt. Es benötigt Docker Compose v2 und einen sauberen Git-Klon mit Lesezugriff ohne interaktive Passwortabfrage. Nur vertrauenswürdige Administratoren dürfen Projekt und Git-Klon ändern. Das Skript installiert den aktuellen Stand des Branches ohne zusätzliche Release-Prüfung.
+
+Einmalig per SSH als Besitzer des Klons ausführen. Nach Änderungen am Update-Skript selbst die Installation wiederholen. Die Kopie außerhalb des Klons verhindert, dass sich das laufende Skript beim Git-Abruf selbst überschreibt.
+
+```sh
+cd /volume1/docker/marktradar-git &&
+git pull --ff-only origin feature/nas-dashboard &&
+sudo mkdir -p /usr/local/sbin &&
+sudo install -m 700 scripts/marktradar-update.sh /usr/local/sbin/marktradar-update
+```
+
+Zum Testen `sudo /bin/sh /usr/local/sbin/marktradar-update` starten. Danach unter **Systemsteuerung → Aufgabenplaner → Erstellen → Geplante Aufgabe → Benutzerdefiniertes Skript** eine Aufgabe „Marktradar Update“ mit Benutzer `root` anlegen. Für den manuellen Betrieb die zeitgesteuerte Ausführung deaktiviert lassen und die Aufgabe bei Bedarf über „Ausführen“ starten. Als benutzerdefiniertes Skript genügt diese Zeile.
+
+```sh
+/bin/sh /usr/local/sbin/marktradar-update
+```
+
+Beim ersten Lauf entsteht ein Image mit der Git-Kennung. Weitere Aufrufe überspringen bereits installierte Versionen. Das Skript sichert Projekt und Daten unter `/volume1/marktradar-backups` und behält das bisherige Image als `marktradar-rollback` mit Zeitstempel. Konfiguration, Compose-Datei und .env bleiben bestehen. Die Sicherungen enthalten vertrauliche Daten. Zugriff einschränken und Speicherplatz sowie alte Images und Sicherungen regelmäßig prüfen. Browserdaten separat im Journal sichern.
+
+Vor dem Wechsel wird die neue Anwendung im Container importiert. Danach prüft das Skript die interne Erreichbarkeit von `/health` und `/api/dashboard`. Bei einem fehlgeschlagenen Wechsel versucht es, Daten, Programmdateien und das vorherige Image wiederherzustellen. Änderungen am Datenvolume seit der Sicherung können dabei verloren gehen. HTTPS, externe Kursanbieter und Push-Zustellung sind nicht Teil der Prüfung. Telegram nutzt die bestehende Container-Konfiguration, wenn der Container erreichbar ist. Bei Abbruch oder Stromausfall den Aufgabenstatus und das letzte Backup prüfen. Eine liegen gebliebene Sperre unter `/volume1/marktradar-backups/lock` nur entfernen, wenn keine Aufgabe mehr läuft.
