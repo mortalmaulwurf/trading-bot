@@ -451,3 +451,17 @@ Die Marktampel beschreibt den US-Markt anhand von SPY. Grün bedeutet, dass SPY 
 Die Top 5 dienen zur Beobachtung, unabhängig von Ampelfarbe und Tabellenfiltern. Das Ziel (POC) muss über dem Schlusskurs liegen und der Schlusskurs mindestens auf Höhe der Zonenunterkante. Die Reihenfolge ist bestätigte Umkehr, Umkehrkerze, Zonenkontakt, dann Nähe zur Zone (höchstens 3 % Abstand zur Oberkante). Innerhalb einer Stufe zählen zuerst der Trend, dann der absolute Abstand zur Oberkante und schließlich das relative Volumen. Ein Klick öffnet den Tageschart und setzt die Tabellenfilter zurück.
 
 Beide Anzeigen schließen fehlerhafte, als Cache markierte und über vier Kalendertage alte Kurse aus. Die Auswahl kann weniger als fünf Aktien enthalten. Sie löst keine zusätzlichen Telegram-Nachrichten oder Orders aus. Tests der Auswahl mit `node --test tests/ranking.test.js`. Auf der NAS ist kein Node.js nötig.
+
+### Favoriten, Tagebuch und Sektorrotation
+
+Mit dem Stern am Chart markierst du Aktien, ETFs und SPY. „★ Favoriten“ zeigt deine Auswahl über beide Listen hinweg. Die Top 5 bleiben unabhängig davon. Unter „Tagebuch“ erfasst du Stückzahl und tatsächliche Produktpreise in Euro. Ein leeres Verkaufsfeld bedeutet offen, eine Null bedeutet Totalverlust. Über „Bearbeiten“ kannst du den Verkauf nachtragen. Das Ergebnis abgeschlossener Trades ist die Preisdifferenz mal Stückzahl abzüglich erfasster Kosten, vor Steuern. Die voreingestellten 2 € sind eine veränderbare Annahme. Im Preis enthaltene Kosten nicht doppelt abziehen.
+
+Favoriten und Tagebuch liegen im lokalen Browserspeicher je Geräteprofil und Adresse. Es gibt keine automatische Synchronisierung oder NAS-Sicherung dieser Einträge. Unter „Tagebuch“ kannst du beide als unverschlüsselte JSON-Datei sichern und auf einem anderen Gerät laden. Der Import ersetzt die dortigen Einträge nach Bestätigung. Bewahre die Datei privat auf.
+
+Die Sektorrotation vergleicht zwei aufeinanderfolgende Zeiträume mit je 21 gemeinsamen Handelstagen. Angezeigt wird die ETF-Rendite minus SPY-Rendite in Prozentpunkten. Ein Anstieg von −5 auf −2 bedeutet, dass der Sektor aufholt, obwohl er noch hinter SPY liegt.
+
+### Optionaler Telegram-Morgenbericht
+
+Für den Versand in der Projektdatei `.env` zusätzlich `MORNING_REPORT=1` setzen. Die vorhandenen Telegram-Umgebungsvariablen bleiben erforderlich. Nach dem Update im Synology Container Manager das Compose-Projekt neu bauen und mit aktualisierter Umgebung neu erstellen. Per Shell im Projektordner geht das mit `docker compose up -d --build`. Das Datenvolume behalten.
+
+Montag bis Freitag (auch an Feiertagen) beim ersten abgeschlossenen Scan ab 07 Uhr und vor 10 Uhr Berliner Zeit sendet das Dashboard Marktampel und bis zu fünf Aktien mit Zonenabstand und relativem Volumen. Ein erfolgreicher Versand wird in SQLite vermerkt. Bei Fehlern versucht es der nächste Scan im Zeitfenster erneut. Persönliche Browserdaten werden nicht übertragen. Mit `MORNING_REPORT=0` bleibt der Bericht aus, die bisherigen Einzelalarme laufen wie gewohnt weiter.

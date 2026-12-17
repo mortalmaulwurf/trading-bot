@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 
 from src.data_fetcher import fetch_daily
 
-from . import alerts
+from . import alerts, briefing
 from .market import ROOT, completed, fx_rates, watchlists
 from .sizing import Sizing, trade
 from .strategy import analyze
@@ -81,6 +81,7 @@ class Scanner:
                 except Exception:  # noqa: BLE001 - ein defektes Symbol darf den Scan nicht abbrechen
                     self.quotes[symbol] = {**self.quotes.get(symbol, {}), "error": True}
             alerts.deliver(db, self.assets)
+            briefing.deliver(db, self.assets, self.quotes)
             self.events = alerts.history(db, self.assets)
             self.updated = datetime.now(UTC).isoformat()
 

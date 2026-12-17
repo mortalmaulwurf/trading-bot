@@ -8,6 +8,7 @@ services:
       DASHBOARD_DIR: /data
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      MORNING_REPORT: ${MORNING_REPORT:-0}
     volumes:
       - dashboard-data:/data
       - ./config/dashboard.yaml:/app/config/dashboard.yaml:ro

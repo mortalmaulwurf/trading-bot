@@ -140,7 +140,7 @@ function styleTabs() {
     .join("")}${hint("Sektorgruppen", "")}</div>`;
 }
 const route = () =>
-  ["sektoren", "alarme"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "uebersicht";
+  ["sektoren", "alarme", "tagebuch"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "uebersicht";
 function shortlist() {
   const spy = benchmark();
   const [tone, label, reason] = marketLight(spy);
@@ -164,6 +164,7 @@ function shortlist() {
       `<small>${data.busy ? "Kurse werden geprüft …" : "Keine passenden Aktien mit aktuellen Kursen."}</small>`
     }</div></div></section>`;
 }
+let onlyStars = false;
 function overview() {
   $("#view").innerHTML = `${shortlist()}<div class="workspace">
       <section class="panel table">
@@ -174,6 +175,7 @@ function overview() {
             <button class="square" id="filters" aria-label="Filter anzeigen" title="Filtern">${icon("filter")}</button>
           </div>
         </div>
+        <button id="stars" aria-pressed="${onlyStars}">★ Favoriten · ${readBook().stars.length}</button>
         ${styleTabs()}
         <div class="controls" ${search || filter !== "all" ? "" : "hidden"}>
           <input type="search" id="query" placeholder="Symbol, Name oder Sektor" aria-label="Symbol, Name oder Sektor" value="${escapeText(search)}">
@@ -198,7 +200,8 @@ function overview() {
 function rows() {
   const query = search.trim().toLowerCase();
   const matches = (a) => [a.symbol, a.name, a.sector, a.etf].join(" ").toLowerCase().includes(query);
-  const visible = list(group).filter(
+  const stars = readBook().stars;
+  const visible = (onlyStars ? data.assets.filter((a) => stars.includes(a.symbol)) : list(group)).filter(
     (a) =>
       (filter === "all" || (filter === "zone" ? a.inside : a[filter])) &&
       (!styleFilter || a.style === styleFilter) &&
@@ -211,7 +214,7 @@ function rows() {
     });
   const first = visible[0];
   const ref = benchmark();
-  if (ref && filter === "all" && matches(ref)) visible.unshift(ref);
+  if (!onlyStars && ref && filter === "all" && matches(ref)) visible.unshift(ref);
   if (!visible.some((a) => a.symbol === active)) active = (first || visible[0])?.symbol;
   const head = (key, name, tip = "") =>
     `<span><button data-sort="${key}">${name}${sort === key ? (direction > 0 ? " ↑" : " ↓") : ""}</button>${tip ? hint(tip, "") : ""}</span>`;
@@ -224,7 +227,7 @@ function rows() {
             (
               a,
             ) => `<button class="row asset${a.benchmark ? " reference" : ""}" data-symbol="${escapeText(a.symbol)}" aria-pressed="${a.symbol === active}">
-        <span class="identity">${badge(a)}<span><strong>${escapeText(a.symbol)}</strong><small>${a.benchmark ? "Benchmark" : escapeText(a.name)}</small></span></span>
+        <span class="identity">${badge(a)}<span><strong>${stars.includes(a.symbol) ? "★ " : ""}${escapeText(a.symbol)}</strong><small>${a.benchmark ? "Benchmark" : escapeText(a.name)}</small></span></span>
         ${
           a.price != null
             ? `<span class="price">${price(a.price)}<small>${a.error ? "Gespeichert" : a.currency}</small></span>
@@ -278,7 +281,7 @@ function detail() {
             ? "Über der Zone"
             : "Unter der Zone";
   el.innerHTML = `<section class="panel chartcard">
-      <div class="section"><div class="identity">${badge(a)}<div><h2>${escapeText(a.symbol)}</h2><small>${escapeText(a.name)} · ${dateLabel(a.day)}</small></div></div>
+      <div class="section"><div class="identity">${badge(a)}<div><div class="section"><h2>${escapeText(a.symbol)}</h2>${starButton(a.symbol)}</div><small>${escapeText(a.name)} · ${dateLabel(a.day)}</small></div></div>
       <span class="pill ${a.confirmed ? "success" : a.inside ? "touch" : ""}">${status}</span></div>
       <div class="quotehead"><div class="current">${price(a.price)} <small>${a.currency}</small></div>
         <span class="${color(a.performance)}">${pct(a.performance)} <small>3 Mon.</small></span></div>
@@ -403,7 +406,7 @@ document.addEventListener("submit", async (e) => {
 
 function sectorsView() {
   $("#view").innerHTML =
-    `<p class="intro">Kursänderung der Sektor-ETFs über 3 Monate. Zwischen −1 % und +1 % gilt der Verlauf als seitwärts.</p>
+    `<p class="intro">Kursänderung der Sektor-ETFs über 3 Monate. Zwischen −1 % und +1 % gilt der Verlauf als seitwärts.</p><p class="intro"><strong>Sektorrotation</strong> · Wie viel besser oder schlechter lief der ETF als SPY? Vergleich der letzten beiden Zeiträume mit je 21 gemeinsamen Handelstagen in Prozentpunkten (Pp.).</p>
     ${styleTabs()}
     <div class="heat">${list(0)
       .filter((a) => !styleFilter || a.style === styleFilter)
@@ -421,7 +424,7 @@ function sectorsView() {
                 : "Der Sektor fällt.";
         return `<button class="panel tile" data-open="${escapeText(a.symbol)}" style="--wash:${flat ? "#8797ad" : n > 0 ? "var(--green)" : "var(--down)"};--amount:${flat ? 9 : Math.min(33, 10 + Math.abs(n) * 1.6)}%">
           <span class="section"><strong>${escapeText(a.name)}</strong><small>${escapeText(a.symbol)}</small></span>
-          <span class="change ${flat ? "" : color(n)}">${pct(n)}</span>${description}<small class="tile-style">${escapeText(a.style)}</small></button>`;
+          <span class="change ${flat ? "" : color(n)}">${pct(n)}</span>${description}<div class="rotation">${rotation(a, benchmark())}</div><small class="tile-style">${escapeText(a.style)}</small></button>`;
       })
       .join("")}</div>`;
 }
@@ -452,7 +455,12 @@ function render() {
   observer?.disconnect();
   const page = route();
   document.querySelectorAll("nav a").forEach((a) => a.classList.toggle("active", a.hash === "#" + page));
-  $("h1").textContent = { uebersicht: "Marktübersicht", sektoren: "Sektor-Heatmap", alarme: "Alarme" }[page];
+  $("h1").textContent = {
+    uebersicht: "Marktübersicht",
+    sektoren: "Sektor-Heatmap",
+    alarme: "Alarme",
+    tagebuch: "Trading-Tagebuch",
+  }[page];
   document.title = "Marktradar · " + $("h1").textContent;
   const lastDay = (currency) =>
     data.assets
@@ -483,9 +491,12 @@ function render() {
       : "";
   if (page === "uebersicht") overview();
   else if (page === "sektoren") sectorsView();
-  else alertsView();
+  else if (page === "tagebuch") {
+    if (!$("#tradeForm")) journal();
+  } else alertsView();
 }
 function reset() {
+  onlyStars = false;
   search = "";
   filter = "all";
   sort = "";
@@ -494,6 +505,23 @@ document.addEventListener("click", (e) => {
   const button = e.target.closest("button");
   if (!button) return;
   const d = button.dataset;
+  if (button.id === "stars") {
+    const next = !onlyStars;
+    reset();
+    styleFilter = "";
+    onlyStars = next;
+    overview();
+  }
+  if (d.star) {
+    const book = readBook();
+    book.stars = book.stars.includes(d.star)
+      ? book.stars.filter((s) => s !== d.star)
+      : [...book.stars, d.star];
+    if (saveBook(book)) {
+      $("#stars").textContent = "★ Favoriten · " + book.stars.length;
+      rows();
+    }
+  }
   if (d.style !== undefined) {
     styleFilter = d.style;
     if (route() === "sektoren") sectorsView();
