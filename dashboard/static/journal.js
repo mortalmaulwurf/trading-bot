@@ -1,9 +1,96 @@
 "use strict";
 
-function backups() {
+let journalRequest = 0;
+let writingJournal = false;
+
+async function refreshJournal() {
+  if (writingJournal || $("#trade-editor[open]")) return;
+  const request = ++journalRequest;
+  if (!$(".journal")) {
+    $("#new-trade").disabled = true;
+    $("#view").innerHTML = '<p class="empty">Journal wird geladen …</p>';
+  }
+  try {
+    const response = await fetch("/api/journal", { cache: "no-store" });
+    if (!response.ok) throw Error();
+    const book = await response.json();
+    if (request !== journalRequest || route() !== "tagebuch" || $("#trade-editor[open]")) return;
+    if ($(".journal")?.dataset.revision !== String(book.revision)) journal(book);
+    if ($("#warning").textContent.startsWith("Journal nicht erreichbar")) $("#warning").textContent = "";
+  } catch {
+    if (request !== journalRequest || route() !== "tagebuch") return;
+    $("#warning").textContent = "Journal nicht erreichbar. Bitte Verbindung zur NAS prüfen.";
+    if (!$(".journal")) {
+      $("#view").innerHTML = '<button class="trade-primary">Erneut versuchen</button>';
+      $("#view button").onclick = refreshJournal;
+    }
+  }
+}
+
+async function saveJournal(book, trades, action = "save") {
+  if (writingJournal) return;
+  writingJournal = true;
+  journalRequest++;
+  const editor = $("#trade-editor");
+  try {
+    const response = await fetch("/api/journal", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ revision: book.revision, trades, action }),
+    });
+    if (response.status === 409) {
+      alert(
+        "Das Journal wurde inzwischen auf einem anderen Gerät geändert. Deine Änderung wurde nicht gespeichert. Bitte den aktuellen Stand prüfen und erneut bearbeiten.",
+      );
+      editor?.close();
+      return;
+    }
+    if (!response.ok) throw Error();
+    const saved = await response.json();
+    editor?.close();
+    if (action === "migrate") {
+      try {
+        localStorage.setItem("marktradar.journalImported", "1");
+      } catch {}
+    }
+    if (route() === "tagebuch") journal(saved);
+    return true;
+  } catch {
+    alert("Speichern auf der NAS nicht bestätigt. Bitte Verbindung und Eingaben prüfen.");
+  } finally {
+    writingJournal = false;
+    if (
+      route() === "tagebuch" &&
+      !$("#trade-editor[open]") &&
+      $(".journal")?.dataset.revision === String(book.revision)
+    )
+      refreshJournal();
+  }
+}
+
+function backups(book) {
+  const local = localBook().trades;
+  if (local?.length && localStorage.getItem("marktradar.journalImported") !== "1") {
+    const transfer = $("#transfer");
+    transfer.hidden = false;
+    transfer.textContent = local.length + " lokale Trades übernehmen";
+    transfer.onclick = async () => {
+      if (
+        !confirm(
+          "Bisherige Trades samt Notizen mit allen Nutzern dieser NAS-Ansicht teilen? Identische Einträge werden nur einmal übernommen.",
+        )
+      )
+        return;
+      await saveJournal(book, local, "migrate");
+    };
+  }
   $("#backup").onclick = () => {
     const link = document.createElement("a");
-    link.href = URL.createObjectURL(new Blob([JSON.stringify(readBook())], { type: "application/json" }));
+    link.href = URL.createObjectURL(
+      new Blob([JSON.stringify({ stars: data.favorites, trades: book.trades })], {
+        type: "application/json",
+      }),
+    );
     link.download = "marktradar.json";
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
@@ -37,7 +124,14 @@ function backups() {
         )
       )
         throw Error();
-      if (confirm("Lokales Tagebuch und Favoriten durch Sicherung ersetzen?") && saveBook(saved)) journal();
+      if (
+        !confirm(
+          "Trades und Favoriten aus der Sicherung auf der NAS ergänzen? Abweichende Einträge bleiben separat erhalten.",
+        )
+      )
+        return;
+      if ((await saveJournal(book, saved.trades, "import")) && saved.stars.length)
+        await changeFavorites("add", saved.stars);
     } catch {
       alert("Sicherung ungültig oder zu groß.");
     }
@@ -88,11 +182,11 @@ function tradeStats(trades) {
 
 const productPrice = (n) => n.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 6 });
 
-function journal() {
-  const book = readBook();
+function journal(book) {
+  $("#new-trade").disabled = false;
   const trades = book.trades;
   const assets = new Map(data.assets.map((a) => [a.symbol, a]));
-  $("#view").innerHTML = `<div class="journal">
+  $("#view").innerHTML = `<div class="journal" data-revision="${book.revision}">
     ${tradeStats(trades)}
     <section class="panel ledger">
       <div class="trade-tools" ${trades.length ? "" : "hidden"}>
@@ -105,8 +199,8 @@ function journal() {
       </div>
       <div id="entries"></div>
     </section>
-    <div class="trade-backup"><small>Journal und Favoriten sind nur in diesem Browser gespeichert.</small>
-      <div><button id="backup">Sicherung speichern</button><button id="restore">Sicherung laden</button></div>
+    <div class="trade-backup"><small>Journal und Favoriten · gemeinsam auf der NAS</small>
+      <div><button id="transfer" hidden></button><button id="backup">Sicherung speichern</button><button id="restore">Sicherung laden</button></div>
       <input type="file" id="file" accept=".json" hidden>
     </div>
     <dialog id="trade-editor" aria-labelledby="editor-title"></dialog>
@@ -167,7 +261,7 @@ function journal() {
     editTrade(book, Number(sell ?? edit ?? -1), sell !== undefined);
   };
   listTrades();
-  backups();
+  backups(book);
 }
 
 function editTrade(book, index = -1, sell = false) {
@@ -240,34 +334,27 @@ function editTrade(book, index = -1, sell = false) {
   $("#complete").onclick = () => status(true);
   form.oninput = preview;
   status(sell || Boolean(entry && entry.exit !== null));
-  form.onsubmit = (e) => {
+  form.onsubmit = async (e) => {
     e.preventDefault();
     const t = preview();
     if (!form.reportValidity()) return;
-    const next = readBook();
-    if (entry) {
-      if (JSON.stringify(entry) !== JSON.stringify(next.trades[index]))
-        return alert("Eintrag wurde geändert. Bitte Journal neu öffnen.");
-      next.trades[index] = t;
-    } else next.trades.unshift(t);
-    if (saveBook(next)) {
-      editor.close();
-      journal();
-    }
+    const trades = [...book.trades];
+    if (entry) trades[index] = t;
+    else trades.unshift(t);
+    await saveJournal(book, trades);
   };
   $("#cancel-trade").onclick = $("#dismiss-trade").onclick = () => editor.close();
   if (entry)
     $("#delete-trade").onclick = () => {
       if (!confirm(`Trade für ${entry.symbol} vom ${dateLabel(entry.day, true)} löschen?`)) return;
-      const next = readBook();
-      if (JSON.stringify(entry) !== JSON.stringify(next.trades[index]))
-        return alert("Eintrag wurde geändert. Bitte Journal neu öffnen.");
-      next.trades.splice(index, 1);
-      if (saveBook(next)) {
-        editor.close();
-        journal();
-      }
+      saveJournal(
+        book,
+        book.trades.filter((_, i) => i !== index),
+      );
     };
+  editor.onclose = () => {
+    if (!writingJournal && route() === "tagebuch") refreshJournal();
+  };
   editor.showModal();
   if (sell) fields.exit.focus();
   else if (!entry) fields.qty.focus();

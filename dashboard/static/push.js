@@ -92,7 +92,7 @@ async function syncPriority(active) {
   if (!deviceSubscription) return;
   await pushRequest("priority", {
     endpoint: deviceSubscription.endpoint,
-    symbols: active ? readBook().stars : [],
+    active,
   });
 }
 $("#priority").onchange = async (e) => {
@@ -109,12 +109,6 @@ $("#priority").onchange = async (e) => {
     box.disabled = false;
   }
 };
-window.addEventListener("stars-changed", () => {
-  if ($("#priority").checked)
-    syncPriority(true).catch(() => {
-      $("#warning").textContent = "Favoriten auf der NAS nicht aktuell. Zum Abgleich die Glocke öffnen.";
-    });
-});
 pushButton.onclick = () => {
   pushDialog.showModal();
   refreshPush();

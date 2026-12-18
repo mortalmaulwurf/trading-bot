@@ -24,6 +24,7 @@ def init(db: sqlite3.Connection):
         CREATE TABLE IF NOT EXISTS push_subscriptions(
             endpoint TEXT PRIMARY KEY, p256dh TEXT NOT NULL, auth TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS push_priority(endpoint TEXT PRIMARY KEY, symbols TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS push_favorites(endpoint TEXT PRIMARY KEY);
         CREATE TABLE IF NOT EXISTS push_sent(alert_rowid INTEGER PRIMARY KEY);
     """)
 
@@ -68,6 +69,7 @@ def subscribe(db: sqlite3.Connection, endpoint: str, p256dh: str, auth: str) -> 
 
 def unsubscribe(db: sqlite3.Connection, endpoint: str):
     with db:
+        db.execute("DELETE FROM push_favorites WHERE endpoint=?", (endpoint,))
         db.execute("DELETE FROM push_priority WHERE endpoint=?", (endpoint,))
         db.execute("DELETE FROM push_subscriptions WHERE endpoint=?", (endpoint,))
 
@@ -132,11 +134,12 @@ def deliver(db: sqlite3.Connection, data_dir: Path, symbols) -> int:
     ]
     settings = preferences.read(db)
     selected = [s for s in rows if digest.allowed(s, symbols, settings, "push")]
-    subscriptions = db.execute("""SELECT endpoint, p256dh, auth, symbols FROM push_subscriptions
-        LEFT JOIN push_priority USING(endpoint)""").fetchall()
+    subscriptions = db.execute("""SELECT s.endpoint, s.p256dh, s.auth, f.endpoint IS NOT NULL
+        FROM push_subscriptions s LEFT JOIN push_favorites f ON s.endpoint=f.endpoint""").fetchall()
+    favorites = preferences.favorites(db) if any(row[3] for row in subscriptions) else []
     sent = 0
-    for endpoint, p256dh, auth, favorites in subscriptions:
-        for payload in payloads(selected, json.loads(favorites or "[]")):
+    for endpoint, p256dh, auth, priority in subscriptions:
+        for payload in payloads(selected, favorites if priority else []):
             try:
                 webpush(
                     subscription_info={

@@ -12,7 +12,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Response
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
@@ -20,7 +20,16 @@ from pydantic import BaseModel, Field
 
 from src.data_fetcher import fetch_daily
 
-from . import alerts, briefing, fundamentals, intraday, preferences, push, rotation
+from . import (
+    alerts,
+    briefing,
+    fundamentals,
+    intraday,
+    journal,
+    preferences,
+    push,
+    rotation,
+)
 from .market import ROOT, completed, fx_rates, watchlists
 from .sizing import Sizing, trade
 from .strategy import analyze
@@ -59,6 +68,7 @@ class Scanner:
             alerts.init(db)
             push.init(db)
             preferences.initialize(db)
+            journal.initialize(db)
             self.events = alerts.history(db, self.assets)
             for symbol, data in db.execute("SELECT symbol, data FROM snapshots"):
                 if symbol not in self.assets:
@@ -135,6 +145,7 @@ async def dashboard():
     scanner = app.state.scanner
     with closing(sqlite3.connect(scanner.path)) as db:
         channels = preferences.read(db)
+        favorites = preferences.favorites(db)
         devices = db.execute("SELECT COUNT(*) FROM push_subscriptions").fetchone()[0]
     assets = [
         {**asset, **scanner.quotes.get(s, {})} for s, asset in scanner.assets.items()
@@ -146,6 +157,7 @@ async def dashboard():
         "events": scanner.events,
         "telegram": alerts.enabled(),
         "channels": channels,
+        "favorites": favorites,
         "devices": devices,
         "updated": scanner.updated,
         "ui_version": UI_VERSION,
@@ -260,22 +272,54 @@ class PushEndpoint(BaseModel):
     endpoint: str = Field(max_length=2048, pattern=r"^https://")
 
 
-class PushPriority(PushEndpoint):
+@app.get("/api/journal")
+def read_journal(response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    with closing(sqlite3.connect(app.state.scanner.path)) as db:
+        return journal.read(db)
+
+
+@app.put("/api/journal")
+def save_journal(change: journal.Change):
+    with closing(sqlite3.connect(app.state.scanner.path)) as db:
+        try:
+            result = journal.write(db, change)
+        except ValueError:
+            raise HTTPException(422, "Journal voll.") from None
+    if result is None:
+        raise HTTPException(409, "Journal wurde auf einem anderen Gerät geändert.")
+    return result
+
+
+class FavoriteChange(BaseModel):
+    action: Literal["add", "remove", "migrate"]
     symbols: list[str] = Field(max_length=200)
+
+
+@app.put("/api/favorites")
+def change_favorites(change: FavoriteChange):
+    scanner = app.state.scanner
+    if not set(change.symbols).issubset(scanner.assets):
+        raise HTTPException(422, "Unbekanntes Symbol.")
+    with closing(sqlite3.connect(scanner.path)) as db:
+        return preferences.update_favorites(db, set(change.symbols), change.action)
+
+
+class PushPriority(PushEndpoint):
+    active: bool
 
 
 @app.post("/api/push/priority")
 def push_priority(priority: PushPriority):
-    symbols = sorted(set(priority.symbols).intersection(app.state.scanner.assets))
     with closing(sqlite3.connect(app.state.scanner.path)) as db, db:
         if not db.execute(
             "SELECT 1 FROM push_subscriptions WHERE endpoint=?", (priority.endpoint,)
         ).fetchone():
             raise HTTPException(404, "Gerät fehlt.")
-        db.execute(
-            "INSERT OR REPLACE INTO push_priority VALUES(?,?)",
-            (priority.endpoint, json.dumps(symbols)),
-        )
+        if priority.active:
+            db.execute("INSERT OR IGNORE INTO push_favorites VALUES(?)", (priority.endpoint,))
+        else:
+            db.execute("DELETE FROM push_favorites WHERE endpoint=?", (priority.endpoint,))
     return {"ok": True}
 
 

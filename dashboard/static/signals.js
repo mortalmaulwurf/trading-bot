@@ -59,7 +59,7 @@ function signalCard(e, asset, stars) {
 
 function signalList() {
   const root = $("#signal-list");
-  const stars = readBook().stars;
+  const stars = data.favorites;
   const assets = new Map(data.assets.map((a) => [a.symbol, a]));
   const days = new Map();
   for (const e of data.events) {
@@ -121,12 +121,7 @@ function setupSignals() {
   root.onclick = (e) => {
     const button = e.target.closest("[data-mark]");
     if (!button) return;
-    const book = readBook(),
-      symbol = button.dataset.mark;
-    book.stars = book.stars.includes(symbol)
-      ? book.stars.filter((s) => s !== symbol)
-      : [...book.stars, symbol];
-    if (saveBook(book)) signalList();
+    toggleFavorite(button, button.dataset.mark);
   };
   root.onchange = async (e) => {
     const field = e.target;

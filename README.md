@@ -125,7 +125,7 @@ sudo docker compose -p PROJEKTNAME up -d --build dashboard
 sudo docker compose -p PROJEKTNAME ps
 ```
 
-Danach an der bisherigen Dashboard-Adresse `/health` aufrufen. Die Antwort sollte `{"ok":true}` sein. Browser oder Home-Bildschirm-App neu laden. Das Journal ist weiterhin an dasselbe Browserprofil und dieselbe Adresse gebunden.
+Danach an der bisherigen Dashboard-Adresse `/health` aufrufen. Die Antwort sollte `{"ok":true}` sein. Browser oder Home-Bildschirm-App neu laden. Alte lokale Trades einmal im bisherigen Browser unter derselben Adresse ins Journal übernehmen.
 
 ### Kurse und Signale lesen
 
@@ -528,7 +528,11 @@ Beide Anzeigen schließen fehlerhafte, als Cache markierte und über vier Kalend
 
 Mit dem Stern am Chart markierst du Aktien, ETFs und SPY. „★ Favoriten“ zeigt deine Auswahl über beide Listen hinweg. Die Top 5 bleiben unabhängig davon. Unter „Journal → Neuer Trade“ erfasst du Stückzahl und tatsächliche Produktpreise in Euro. „Offen“ speichert den Kauf. „Verkauf eintragen“ ergänzt den Verkaufskurs und das Verkaufsdatum. Bei einem Totalverlust kannst du 0 € eintragen. Das Stiftsymbol öffnet die Bearbeitung. Die Trefferquote zeigt den Anteil der abgeschlossenen Trades mit positivem Ergebnis nach Kosten. Die drei Kennzahlen beziehen sich auf das gesamte Journal, auch bei gefilterter Liste. Das Ergebnis abgeschlossener Trades ist die Preisdifferenz mal Stückzahl abzüglich erfasster Kosten, vor Steuern. Die voreingestellten 2 € sind eine veränderbare Annahme. Im Preis enthaltene Kosten nicht doppelt abziehen.
 
-Favoriten und Tagebuch liegen im lokalen Browserspeicher je Geräteprofil und Adresse. Die optionale Einzelmeldung für Favoriten überträgt zusätzlich die Kürzel an die NAS. Es gibt keine automatische Synchronisierung oder NAS-Sicherung dieser Einträge. Unter „Journal“ kannst du beide als unverschlüsselte JSON-Datei sichern und auf einem anderen Gerät laden. Der Import ersetzt die dortigen Einträge nach Bestätigung. Bewahre die Datei privat auf.
+**Favoriten und Journal gelten für die gesamte NAS.** Beide liegen in `/data/dashboard.sqlite3` im persistenten Docker-Volume. Wer das Dashboard erreicht, kann auch Beträge und Notizen lesen, ändern und löschen. Es gibt keine getrennten Benutzerkonten. Zugriff auf vertrauenswürdige Geräte im Heimnetz oder per VPN beschränken. Keine öffentliche Portfreigabe. Die App aktualisiert sich bei Rückkehr in den Vordergrund und im Normalbetrieb etwa einmal pro Minute. Offene Eingaben haben Vorrang. Bei konkurrierenden Journaländerungen wird der ältere Speicherversuch abgewiesen.
+
+**Beim Umstieg** die App auf jedem bisher genutzten Gerät und im ursprünglichen Browserprofil unter der bisherigen Adresse öffnen. Favoriten werden automatisch zusammengeführt. Entfernte Sterne bleiben bei späteren Geräteimporten entfernt. Unter „Journal“ bei Bedarf **lokale Trades übernehmen** bestätigen. Die alten Trades bleiben als lokale Kopie erhalten. Identische Daten aus mehreren Geräten werden einmal übernommen, unterschiedliche Fassungen bleiben getrennt. Bitte nach dem Import prüfen. Neue Trades werden direkt auf der NAS gespeichert.
+
+Unter „Journal“ kannst du die gemeinsamen Daten als unverschlüsselte JSON-Datei sichern. „Sicherung laden“ ergänzt Trades und Favoriten nach Bestätigung. Bewahre die Datei privat auf.
 
 Die Sektorrotation vergleicht zwei aufeinanderfolgende Zeiträume mit je 21 gemeinsamen Handelstagen. Angezeigt wird die ETF-Rendite minus SPY-Rendite in Prozentpunkten. Ein Anstieg von −5 auf −2 bedeutet, dass der Sektor aufholt, obwohl er noch hinter SPY liegt.
 
@@ -549,11 +553,11 @@ Auf den Achsen gilt „Neutral“. Für eine Einordnung braucht es mindestens 43
 
 Der Hinweis über den Top 5 öffnet die neuen Signale. Unter **Signale** (weiterhin `#alarme`) sind die letzten 100 Meldungen nach Handelstag gruppiert. Bestätigungen stehen vor Zonenkontakten, ETFs einschließlich SPY sind eingeklappt. Trend, Sektorphase und Brutto-CRV erscheinen nur, wenn passende aktuelle Daten vorliegen. Kurs und Volumen stammen aus dem Signal. Beim ersten Start nach dem Update erscheinen frühere Einträge als historisch, aktuelle Meldungen des neuesten Tages als neu.
 
-Der Bearbeitungsstatus „Neu“, „Beobachten“, „Geprüft“ oder „Archiviert“ gilt auf der gesamten NAS. Beobachtete und archivierte Einträge bleiben über die 100 Meldungen hinaus aufrufbar. Archivierte Signale findest du über den Statusfilter. Der Stern markiert den Wert unabhängig davon als lokalen Favoriten.
+Der Bearbeitungsstatus „Neu“, „Beobachten“, „Geprüft“ oder „Archiviert“ gilt auf der gesamten NAS. Beobachtete und archivierte Einträge bleiben über die 100 Meldungen hinaus aufrufbar. Archivierte Signale findest du über den Statusfilter. Der Stern markiert den Wert unabhängig davon als gemeinsamen Favoriten.
 
 Mehrere Signale pro Scan werden je Gerät und Telegram-Chat zusammengefasst. Die Sammelmeldung nennt die Bestätigungen zuerst und zählt, wie viele verfügbare Volumenverhältnisse über dem 20-Tage-Mittel liegen. Die Übersicht enthält die Einzelheiten. ETFs und SPY bleiben standardmäßig in der App. Der Schalter „ETFs einbeziehen“ ergänzt sie zusätzlich für die jeweils aktivierten Signalarten.
 
-Optional unter der Glocke „Bestätigte Favoriten einzeln melden“ einschalten. Nur dann werden die Favoritenkürzel dieses Geräts für den Versand auf der NAS hinterlegt. Änderungen werden beim Speichern und beim Öffnen der App abgeglichen. Die einzeln gesendeten Bestätigungen entfallen in der Sammelmeldung dieses Geräts. Deaktivieren leert die hinterlegte Auswahl. Das Journal bleibt lokal.
+Optional unter der Glocke „Bestätigte Favoriten einzeln melden“ einschalten. Die Einstellung gilt je Gerät und nutzt die aktuelle gemeinsame Liste. Die einzeln gesendeten Bestätigungen entfallen in der Sammelmeldung dieses Geräts. Deaktivieren lässt die gemeinsame Liste unverändert.
 
 Unter **Signale → Einstellungen für Mitteilungen** schaltest du „Zone erreicht“ und „Umkehr bestätigt“ jeweils für Push und Telegram getrennt ein oder aus. Die Schalter gelten für alle Geräte und werden sofort in SQLite gespeichert. Alle Nutzer mit Zugriff auf das Dashboard können sie ändern. Zugriff auf das eigene Heimnetz oder VPN beschränken.
 
@@ -598,6 +602,6 @@ Zum Testen `sudo /bin/sh /usr/local/sbin/marktradar-update` starten. Danach unte
 /bin/sh /usr/local/sbin/marktradar-update
 ```
 
-Beim ersten Lauf entsteht ein Image mit der Git-Kennung. Weitere Aufrufe überspringen bereits installierte Versionen. Das Skript sichert Projekt und Daten unter `/volume1/marktradar-backups` und behält das bisherige Image als `marktradar-rollback` mit Zeitstempel. Konfiguration, Compose-Datei und .env bleiben bestehen. Die Sicherungen enthalten vertrauliche Daten. Zugriff einschränken und Speicherplatz sowie alte Images und Sicherungen regelmäßig prüfen. Browserdaten separat im Journal sichern.
+Beim ersten Lauf entsteht ein Image mit der Git-Kennung. Weitere Aufrufe überspringen bereits installierte Versionen. Das Skript sichert Projekt und Daten unter `/volume1/marktradar-backups` und behält das bisherige Image als `marktradar-rollback` mit Zeitstempel. Konfiguration, Compose-Datei und .env bleiben bestehen. Die Sicherungen enthalten vertrauliche Daten. Zugriff einschränken und Speicherplatz sowie alte Images und Sicherungen regelmäßig prüfen. Vor dem Umstieg lokale Daten zusätzlich im bisherigen Journal sichern.
 
 Vor dem Wechsel wird die neue Anwendung im Container importiert. Danach prüft das Skript die interne Erreichbarkeit von `/health` und `/api/dashboard`. Bei einem fehlgeschlagenen Wechsel versucht es, Daten, Programmdateien und das vorherige Image wiederherzustellen. Änderungen am Datenvolume seit der Sicherung können dabei verloren gehen. HTTPS, externe Kursanbieter und Push-Zustellung sind nicht Teil der Prüfung. Telegram nutzt die bestehende Container-Konfiguration, wenn der Container erreichbar ist. Bei Abbruch oder Stromausfall den Aufgabenstatus und das letzte Backup prüfen. Eine liegen gebliebene Sperre unter `/volume1/marktradar-backups/lock` nur entfernen, wenn keine Aufgabe mehr läuft.

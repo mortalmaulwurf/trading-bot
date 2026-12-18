@@ -210,7 +210,7 @@ function sectorPhase(asset) {
 const favorites = (stars) => data.assets.filter((a) => stars.includes(a.symbol));
 
 function watchlistTabs() {
-  const count = favorites(readBook().stars).length;
+  const count = favorites(data.favorites).length;
   return `<div class="switch" role="group" aria-label="Watchlist">
     <button data-group="1" aria-pressed="${group === 1}">Alle Aktien <b>${list(1).length}</b></button>
     <button data-group="stars" id="stars" aria-pressed="${group === "stars"}"><span><span aria-hidden="true">★</span> Favoriten</span> <b>${count}</b></button>
@@ -292,7 +292,7 @@ function overview() {
 function rows() {
   const query = search.trim().toLowerCase();
   const matches = (a) => [a.symbol, a.name, a.sector, a.etf].join(" ").toLowerCase().includes(query);
-  const stars = readBook().stars;
+  const stars = data.favorites;
   const onlyStars = group === "stars";
   const visible = (onlyStars ? favorites(stars) : list(group)).filter(
     (a) =>
@@ -750,7 +750,7 @@ function render() {
   if (page === "uebersicht") overview();
   else if (page === "sektoren") sectorsView();
   else if (page === "tagebuch") {
-    if (!$(".journal")) journal();
+    refreshJournal();
   } else alertsView();
 }
 function reset() {
@@ -768,16 +768,7 @@ document.addEventListener("click", (e) => {
   const button = e.target.closest("button");
   if (!button) return;
   const d = button.dataset;
-  if (d.star) {
-    const book = readBook();
-    book.stars = book.stars.includes(d.star)
-      ? book.stars.filter((s) => s !== d.star)
-      : [...book.stars, d.star];
-    if (saveBook(book)) {
-      $("#stars b").textContent = favorites(book.stars).length;
-      rows();
-    }
-  }
+  if (d.star) return toggleFavorite(button, d.star);
   if (d.style !== undefined) {
     styleFilter = d.style;
     sectorFilter = "";
@@ -889,17 +880,44 @@ window.addEventListener("hashchange", () => {
   if (active && matchMedia("(max-width: 1000px)").matches && route() === "uebersicht")
     $("#details")?.scrollIntoView();
 });
+let refreshTimer;
+let loading = false;
+function scheduleLoad(delay) {
+  clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(load, delay);
+}
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) load();
+});
 async function load() {
+  if (loading) return;
+  loading = true;
+  const revision = favoriteRevision;
   try {
     const response = await fetch("/api/dashboard", { cache: "no-store" });
     if (!response.ok) throw Error();
     const next = await response.json();
-    if (savingReview || savingChannel || $(".calculator[open], dialog[open]")) return setTimeout(load, 15000);
+    if (
+      savingFavorites ||
+      revision !== favoriteRevision ||
+      savingReview ||
+      savingChannel ||
+      $(".calculator[open], dialog[open]")
+    )
+      return scheduleLoad(5000);
     const uiVersion = $('meta[name="ui-version"]')?.content;
     if (uiVersion && next.ui_version && next.ui_version !== uiVersion) {
       location.reload();
       return;
     }
+    next.favorites ??= [];
+    let importFailed = false;
+    try {
+      await migrateFavorites(next);
+    } catch {
+      importFailed = true;
+    }
+    if (savingFavorites || revision !== favoriteRevision) return scheduleLoad(5000);
     // Link aus einer Benachrichtigung öffnet direkt die Detailansicht des Symbols.
     const deepLink = new URLSearchParams(location.search).get("symbol");
     const linked = !data && deepLink && next.assets.find((a) => a.symbol === deepLink);
@@ -910,6 +928,7 @@ async function load() {
     if (
       disconnected ||
       !data ||
+      JSON.stringify(next.favorites) !== JSON.stringify(data.favorites) ||
       next.devices !== data.devices ||
       JSON.stringify(next.events) !== JSON.stringify(data.events) ||
       JSON.stringify(next.channels) !== JSON.stringify(data.channels) ||
@@ -934,11 +953,18 @@ async function load() {
         if (focus.id === "query") field.setSelectionRange(focus.selectionStart, focus.selectionEnd);
         if (focus.id === "kind") field.onchange();
       }
+    } else if (route() === "tagebuch") refreshJournal();
+    if (importFailed) {
+      $("#warning").textContent =
+        "Lokale Favoriten konnten noch nicht übernommen werden. Neuer Versuch beim nächsten Abruf.";
+      disconnected = true;
     }
   } catch {
     $("#warning").textContent = "Verbindung unterbrochen. Der Abruf wird automatisch wiederholt.";
     disconnected = true;
+  } finally {
+    loading = false;
   }
-  setTimeout(load, data?.busy ? 2000 : 60000);
+  scheduleLoad(data?.busy ? 2000 : 60000);
 }
 load();

@@ -101,6 +101,8 @@ class SummaryTest(unittest.TestCase):
             "INSERT INTO push_priority VALUES(?,?)",
             ("device", json.dumps(["AMZN", "NEE"])),
         )
+        preferences.initialize(self.db)
+        self.assertEqual(preferences.favorites(self.db), ["AMZN", "NEE"])
         push.deliver(self.db, Path("."), self.assets)
         self.assertEqual(send.call_count, 3)
         for endpoint, count in [("device", 2), ("second", 1)]:
