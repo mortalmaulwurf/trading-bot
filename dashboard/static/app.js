@@ -99,8 +99,13 @@ const terms = {
   "Netto-CRV":
     "Gewinn am Ziel geteilt durch den Verlust am Stopp, jeweils nach den angesetzten Kosten. Offene Finanzierungskosten fehlen in der Rechnung.",
   CRV: "Chance-Risiko-Verhältnis. 2 zu 1 bedeutet, dass die mögliche Gewinnspanne doppelt so groß ist wie die Verlustspanne bis zum Stopp. Brutto bezieht sich auf die Kursabstände im Basiswert vor Kosten.",
+  Kurs: "Während des Handels der letzte verfügbare Schluss einer Fünf-Minuten-Kerze. Die Uhrzeit gilt für dein Gerät. Bei einem Datum siehst du den Tagesschluss. Kurse können verzögert sein.",
+  Heute:
+    "Veränderung zum Schlusskurs des vorigen Handelstags. Ein Strich bedeutet, dass für heute kein vergleichbarer Kurs vorliegt.",
   Abstand:
-    "Schlusskurs minus Zonenoberkante, geteilt durch den Schlusskurs. Negative Werte liegen unter der Oberkante. Auch ein Tag mit positivem Abstand kann die Zone berührt haben.",
+    "Lage des angezeigten Kurses zur letzten Tageszone. Darüber zählt der Abstand zur Oberkante, darunter zur Unterkante, jeweils bezogen auf diese Grenze. Innerhalb der Zone ist der Abstand null.",
+  Tagessignal:
+    "Vom letzten abgeschlossenen Handelstag. Kontakt bedeutet, dass die Kerze die Zone berührt hat. Hammer, Engulfing und Key Reversal warten auf die Bestätigung. Sie erfordert einen Schluss über dem Hoch der Umkehrkerze am nächsten Handelstag.",
   Trend:
     "Der grüne Pfeil erscheint, wenn der Schluss über dem SMA200 liegt und der VAL höher ist als vor 20 Handelstagen. Ein Strich bedeutet, dass mindestens eine Bedingung fehlt.",
   SMA200: "Einfacher Durchschnitt der letzten 200 Tagesschlusskurse.",
@@ -176,7 +181,7 @@ function shortlist() {
     rows
       .map((a, i) => {
         const phase = data.rotation?.[a.etf]?.phase;
-        return `<button data-pick="${escapeText(a.symbol)}"><strong><span>${start + i}</span> ${escapeText(a.symbol)}</strong>${stageLabels[stage(a)]}<small>${pct(a.distance)} · ${a.trend ? "Trend ✓" : "Trend –"}</small>
+        return `<button data-pick="${escapeText(a.symbol)}"><strong><span>${start + i}</span> ${escapeText(a.symbol)}</strong>${stageLabels[stage(a)]}<small>${a.trend ? "Trend erfüllt" : a.trend == null ? "Trend offen" : "Trend –"}</small>
     <small>${escapeText(a.etf)} · ${phase || "offen"}</small></button>`;
       })
       .join("");
@@ -255,9 +260,10 @@ function overview() {
               .map((a) => `<option value="${escapeText(a.symbol)}">${escapeText(a.name)}</option>`)
               .join("")}
           </select>
-          <select aria-label="Signale filtern" id="filter"><option value="all">Alle Werte</option><option value="zone">Zonenkontakt</option><option value="trend">Trend erfüllt</option><option value="confirmed">Bestätigt</option></select>
+          <select aria-label="Signale filtern" id="filter"><option value="all">Alle Werte</option><option value="inZone">Kurs in der Zone</option><option value="zone">Kontakt im Tageschart</option><option value="pending">Umkehr unbestätigt</option><option value="trend">Trend erfüllt</option><option value="confirmed">Bestätigt</option></select>
           <button class="square" id="reset" aria-label="Filter zurücksetzen">${icon("x")}</button>
         </div>
+        <div class="quote-key">${data.quoting ? "Kurse werden abgerufen …" : "Kurse ggf. verzögert · Datum beim Schlusskurs"}<span>Signale zum Tagesschluss</span></div>
         <div class="scroll"><div id="rows"></div></div>
       </section>
       <aside id="details"></aside></div>`;
@@ -294,21 +300,24 @@ function rows() {
   const matches = (a) => [a.symbol, a.name, a.sector, a.etf].join(" ").toLowerCase().includes(query);
   const stars = data.favorites;
   const onlyStars = group === "stars";
-  const visible = (onlyStars ? favorites(stars) : list(group)).filter(
-    (a) =>
-      (filter === "all" || (filter === "zone" ? a.inside : a[filter])) &&
-      (!styleFilter || a.style === styleFilter) &&
-      (!sectorFilter || a.etf === sectorFilter) &&
-      matches(a),
-  );
+  const visible = (onlyStars ? favorites(stars) : list(group))
+    .map(watchRow)
+    .filter(
+      (a) =>
+        (filter === "all" || (filter === "zone" ? a.inside : a[filter])) &&
+        (!styleFilter || a.style === styleFilter) &&
+        (!sectorFilter || a.etf === sectorFilter) &&
+        matches(a),
+    );
   if (sort)
     visible.sort((a, b) => {
       if (a[sort] == null || b[sort] == null) return Number(a[sort] == null) - Number(b[sort] == null);
+      if (sort === "gap") return direction * (Math.abs(a.gap) - Math.abs(b.gap));
       return direction * (sort === "symbol" ? a.symbol.localeCompare(b.symbol) : a[sort] - b[sort]);
     });
   const first = visible[0];
   const ref = benchmark();
-  if (!onlyStars && !sectorFilter && ref && filter === "all" && matches(ref)) visible.unshift(ref);
+  if (!onlyStars && !sectorFilter && ref && filter === "all" && matches(ref)) visible.unshift(watchRow(ref));
   if (!visible.some((a) => a.symbol === active)) active = (first || visible[0])?.symbol;
   const head = (key, name, tip = "") =>
     `<span><button data-sort="${key}">${name}${sort === key ? (direction > 0 ? " ↑" : " ↓") : ""}</button>${tip ? hint(tip, "") : ""}</span>`;
@@ -317,21 +326,22 @@ function rows() {
       ? "Markiere eine Aktie oder einen ETF mit dem Stern neben dem Symbol im Chart."
       : "Keine passenden Werte. Ändere die Suche oder den Filter.";
   $("#rows").innerHTML =
-    `<svg class="defs" aria-hidden="true"><defs>${["up", "down"].map((c) => `<linearGradient id="${c}" x1="0" x2="0" y1="0" y2="1"><stop stop-color="var(--${c})" stop-opacity=".24"/><stop offset="1" stop-color="var(--${c})" stop-opacity="0"/></linearGradient>`).join("")}</defs></svg>
-      <div class="row labels">${head("symbol", group === 0 ? "Wert" : "Wert / Sektor", group === 0 ? "" : "Sektorphase")} ${head("price", "Kurs")}<span>Verlauf</span>${head("performance", "3 Mon.", "3 Monate")}${head("distance", "Abstand", "Abstand")}${head("trend", "Trend", "Trend")}</div>
+    `<svg class="defs" aria-hidden="true"><defs><linearGradient id="spark-shade" x1="0" x2="0" y1="0" y2="1">
+      <stop stop-color="var(--c-91bdff)" stop-opacity=".2"/><stop offset="1" stop-color="var(--c-91bdff)" stop-opacity="0"/>
+    </linearGradient></defs></svg>
+      <div class="row labels">${head("symbol", "Wert", "Trend")}${head("rate", "Kurs", "Kurs")}${head("today", "Heute", "Heute")}<span>3 Monate</span>${head("gap", "Zone", "Abstand")}${head("signal", "Signal", "Tagessignal")}</div>
       ${
         visible
           .map(
             (
               a,
             ) => `<button class="row asset${a.benchmark ? " reference" : ""}" data-symbol="${escapeText(a.symbol)}" aria-pressed="${a.symbol === active}">
-        <span class="identity">${badge(a)}<span><strong>${stars.includes(a.symbol) ? "★ " : ""}${escapeText(a.symbol)}</strong><small>${a.benchmark ? "Benchmark" : escapeText(a.name)}</small>${sectorPhase(a)}</span></span>
+        <span class="identity">${badge(a)}<span><strong>${stars.includes(a.symbol) ? "★ " : ""}${escapeText(a.symbol)}</strong>${trendMark(a)}<small>${a.benchmark ? "Benchmark" : escapeText(a.name)}</small>${sectorPhase(a)}</span></span>
         ${
           a.price != null
-            ? `<span class="price">${price(a.price)}<small>${a.error ? "Gespeichert" : a.currency}</small></span>
-        ${spark(a)}<span class="${color(a.performance)}">${pct(a.performance)}</span>
-        <span class="distance">${pct(a.distance)}${a.inside ? '<small class="contact">Zone berührt</small>' : ""}</span>
-        <span class="trend ${a.trend ? "positive" : ""}" aria-label="${a.trend == null ? "Zu wenig Daten" : a.trend ? "Trend erfüllt" : "Trend nicht erfüllt"}">${a.trend == null ? "?" : icon(a.trend ? "up" : "no", 17)}</span>`
+            ? `<span class="price">${price(a.rate)}<small>${a.currency} · ${quoteStamp(a)}</small></span>
+        <span class="today ${color(a.today)}">${pct(a.today)}</span>
+        ${spark(a)}${zoneCell(a.gap)}${signalCell(a)}`
             : `<span class="unavailable">${a.error ? "Kurs nicht verfügbar" : "Lade Tageskurse …"}</span>`
         }
       </button>`,
@@ -344,14 +354,15 @@ function rows() {
 
 function comparison(a) {
   const ref = benchmark();
-  if (!ref || a.benchmark) return `<div class="compare">${hint("Benchmark")} · ${escapeText(a.name)}</div>`;
-  const sameDay = a.day === ref.day && a.performance != null && ref.performance != null;
-  const diff = sameDay ? a.performance - ref.performance : null;
+  const comparable =
+    ref && !a.benchmark && a.day === ref.day && a.performance != null && ref.performance != null;
+  const diff = comparable ? a.performance - ref.performance : null;
   return `<div class="compare">
-      <span>${hint("Benchmark", escapeText(ref.symbol))} · ${dateLabel(ref.day)} · ${pct(ref.performance)}</span>
-      ${sameDay ? `<span class="${color(diff)}">${diff > 0 ? "+" : ""}${price(diff)} Prozentpunkte</span>` : a.day && ref.day && a.day !== ref.day ? "<span>Unterschiedliche Handelstage</span>" : "<span>Vergleich nicht verfügbar</span>"}
-      ${a.currency !== ref.currency ? `<small>Kursrenditen in ${a.currency} und ${ref.currency}, ohne Währungsumrechnung</small>` : ""}
-    </div>`;
+    <strong>${hint("3 Monate")} · bis ${dateLabel(a.day)}</strong>
+    <div><span>${escapeText(a.symbol)} <b class="${color(a.performance)}">${pct(a.performance)}</b></span>
+    ${!a.benchmark && ref ? `<span>${hint("Benchmark", "SPY")} <b>${comparable ? pct(ref.performance) : "–"}</b></span>` : ""}</div>
+    ${comparable ? `<small>${diff === 0 ? "Gleichauf mit SPY" : price(Math.abs(diff)) + " Prozentpunkte " + (diff > 0 ? "vor" : "hinter") + " SPY"}${a.currency !== ref.currency ? " · ohne Währungsumrechnung" : ""}</small>` : a.benchmark ? "" : "<small>Kein Vergleich für denselben Stichtag</small>"}
+  </div>`;
 }
 
 function detail() {
@@ -370,6 +381,7 @@ function detail() {
     el.innerHTML = `<section class="panel empty">${a.error ? "Kein Kurs verfügbar. Nächster Versuch beim stündlichen Abruf." : "Tageskurse werden geladen …"}</section>`;
     return;
   }
+  const q = watchRow(a);
   const z = a.zone;
   const status = a.confirmed
     ? "Bestätigt"
@@ -384,12 +396,13 @@ function detail() {
             : "Unter der Zone";
   const dayStatus = `<span class="pill ${a.confirmed ? "success" : a.inside ? "touch" : ""}">${status}</span>`;
   el.innerHTML = `<section class="panel chartcard">
-      <div class="section"><div class="identity">${brands.has(a.symbol) ? companyMark(a) : badge(a)}<div><div class="section"><h2>${escapeText(a.symbol)}</h2>${starButton(a.symbol)}</div><small>${escapeText(a.name)}${timeframe === "1D" ? " · " + dateLabel(a.day) : ""}</small></div></div>
-      ${timeframe === "1D" ? dayStatus : `<span class="intraday-tag">${timeframe} · Schluss</span>`}</div>
-      <div class="quotehead"><div class="current"><span id="last-price">${timeframe === "1D" ? price(a.price) : "–"}</span> <small>${a.currency}</small></div>
-        <span class="${color(a.performance)}">${pct(a.performance)} <small>3 Mon.</small></span>
+      <div class="section"><div class="identity">${brands.has(a.symbol) ? companyMark(a) : badge(a)}<div><div class="section"><h2>${escapeText(a.symbol)}</h2>${starButton(a.symbol)}</div><small>${escapeText(a.name)} · ${dateLabel(a.day)}</small></div></div>
+      <span class="pill ${q.gap === 0 ? "success" : ""}">${q.gap == null ? "Ohne Zone" : q.gap === 0 ? "In der Zone" : q.gap > 0 ? "Über der Zone" : "Unter der Zone"}</span></div>
+      <div class="quotehead"><div class="current"><span id="last-price">${price(q.rate)}</span> <small>${a.currency}</small></div>
+        <span class="${color(q.today)}">${pct(q.today)} <small>Heute</small></span>
         ${a.plan && data.sizing ? '<button id="risk-jump" title="Zur Tagesrechnung"></button>' : ""}</div>
-      ${comparison(a)}
+      <small class="quote-source">${q.quote.asOf ? `Stand ${quoteStamp(q)} Uhr · Schluss am ${dateLabel(a.day)} · ${price(a.price)} ${a.currency}` : `Tagesschluss vom ${dateLabel(a.day, true)}`}</small>
+      ${reaction(q)}
       <div class="section controls-chart">
         <div class="periods intervals" role="group" aria-label="Kerzenintervall">${intervalButtons()}</div>
         <div class="charttypes">${["candles", "line"].map((n, i) => `<button data-chart="${n}" aria-pressed="${Boolean(i) === line}" aria-label="${i ? "Linienchart" : "Kerzenchart"}">${icon(n, 17)}</button>`).join("")}</div>
@@ -428,8 +441,8 @@ function detail() {
           ${a.symbol === a.etf ? `<button data-stocks="${escapeText(a.etf)}">Aktien anzeigen →</button>` : `<button data-etf="${escapeText(a.etf)}">Zum ETF ${escapeText(a.etf)} →</button>`}</div>`
           : ""
       }
-      ${a.error || a.cached ? `<p class="notice">Gespeicherter Stand vom ${dateLabel(a.day, true)}</p>` : ""}
-      ${a.pattern ? `<p class="notice">${hint("Umkehr")} · ${a.pattern} · ${a.confirmed ? "Bestätigt" : "Bestätigung ausstehend"}</p>` : ""}
+      ${a.error || a.cached ? `<p class="notice">Gespeicherte Tagesanalyse vom ${dateLabel(a.day, true)}</p>` : ""}
+      ${comparison(a)}
       </section>${risk(a)}`;
   bindCalculator(a);
   companyPanel(a);
@@ -461,8 +474,8 @@ function drawSelected(el, a) {
     }
     const last = entry.bars.at(-1),
       close = last[4];
-    $("#last-price").textContent = price(close);
-    $("#bar-stamp").textContent = `${timeframe} · Kerzenbeginn ${timeLabel(last[0])}`;
+    $("#bar-stamp").textContent =
+      `${timeframe} · Kerzenbeginn ${timeLabel(last[0])} · Schluss ${price(close)}`;
     return drawChart(
       el,
       { ...a, price: close, zone: null, bars: entry.bars, boxes: [], intraday: true },
@@ -533,7 +546,7 @@ function risk(a) {
       <div class="section"><h3>${icon("scale", 20)}Chance &amp; Risiko</h3><span class="budget">Risikobudget <strong>${numberDE(s.risk_eur)} €</strong></span></div>
       ${
         p
-          ? `<div class="planstate">${a.confirmed ? "Umkehr bestätigt" : hint("Modell", "Ohne Bestätigung")} · Basiswert in ${a.currency}</div>
+          ? `<div class="planstate">${a.confirmed ? "Umkehr bestätigt" : hint("Modell", "Ohne Bestätigung")} · Tagesschluss ${dateLabel(a.day)} · ${a.currency}</div>
       <div id="estimate" aria-live="polite">${result(p, s.financing_eur)}</div>
       <details class="calculator"><summary>Produktdaten prüfen</summary>
         <p>Kein konkretes Wertpapier hinterlegt. Nutze die Daten desselben Long-Knock-outs ohne Währungssicherung bei finanzen.net ZERO. Der Briefkurs muss zum angezeigten Einstieg passen. Ohne Briefkurs gilt der Modellhebel ${numberDE(s.leverage)}×.</p>
@@ -565,7 +578,7 @@ function bindCalculator(asset) {
   const jump = $("#risk-jump");
   jump.onclick = () => $(".risk").scrollIntoView({ block: "start" });
   function showRatio(plan) {
-    jump.textContent = plan?.net == null ? "Zum Rechner ↓" : `Netto-CRV ${price(plan.net)} : 1 ↓`;
+    jump.textContent = plan?.net == null ? "Zum Rechner ↓" : `Netto-CRV\n${price(plan.net)} : 1 ↓`;
   }
   showRatio(asset.plan);
   let revision = 0;
@@ -731,7 +744,7 @@ function render() {
     us && de && us !== de
       ? `USA · ${dateLabel(us)}  /  Xetra · ${dateLabel(de)}`
       : us || de
-        ? "Tageskurse · " + dateLabel(us || de, true)
+        ? "Tagesanalyse · " + dateLabel(us || de, true)
         : "Keine Tageskurse";
   const errors = data.assets.filter((a) => a.error).length;
   $("#stamp").innerHTML =
@@ -818,7 +831,7 @@ document.addEventListener("click", (e) => {
     window.scrollTo(0, 0);
   }
   if (d.sort) {
-    direction = sort === d.sort ? -direction : d.sort === "symbol" ? 1 : -1;
+    direction = sort === d.sort ? -direction : ["symbol", "gap"].includes(d.sort) ? 1 : -1;
     sort = d.sort;
     rows();
   }
@@ -929,6 +942,11 @@ async function load() {
       disconnected ||
       !data ||
       JSON.stringify(next.favorites) !== JSON.stringify(data.favorites) ||
+      next.quoting !== data.quoting ||
+      next.assets.some(
+        (a, i) =>
+          a.quote?.asOf !== data.assets[i]?.quote?.asOf || a.quote?.change !== data.assets[i]?.quote?.change,
+      ) ||
       next.devices !== data.devices ||
       JSON.stringify(next.events) !== JSON.stringify(data.events) ||
       JSON.stringify(next.channels) !== JSON.stringify(data.channels) ||
@@ -965,6 +983,6 @@ async function load() {
   } finally {
     loading = false;
   }
-  scheduleLoad(data?.busy ? 2000 : 60000);
+  scheduleLoad(data?.busy ? 2000 : data?.quoting ? 10000 : 60000);
 }
 load();

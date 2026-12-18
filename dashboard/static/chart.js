@@ -33,9 +33,8 @@ function spark(asset) {
         (31 - (28 * (p - lo)) / span).toFixed(1),
     )
     .join("");
-  const color = asset.performance >= 0 ? "up" : "down";
-  return `<svg class="spark ${color}" viewBox="0 0 112 36" preserveAspectRatio="none" aria-hidden="true">
-        <path d="${path}V36H0Z" fill="url(#${color})"/>
+  return `<svg class="spark" viewBox="0 0 112 36" preserveAspectRatio="none" aria-hidden="true">
+        <path d="${path}V36H0Z" fill="url(#spark-shade)"/>
         <path d="${path}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`;
 }
 

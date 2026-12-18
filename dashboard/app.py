@@ -28,6 +28,7 @@ from . import (
     journal,
     preferences,
     push,
+    quotes,
     rotation,
 )
 from .market import ROOT, completed, fx_rates, watchlists
@@ -121,12 +122,17 @@ class Scanner:
 @asynccontextmanager
 async def lifespan(app):
     app.state.scanner = Scanner()
+    app.state.feed = quotes.QuoteFeed()
     task = asyncio.create_task(app.state.scanner.run())
     try:
         yield
     finally:
-        task.cancel()
-        await asyncio.gather(task, return_exceptions=True)
+        tasks = [task]
+        if app.state.feed.task:
+            tasks.append(app.state.feed.task)
+        for job in tasks:
+            job.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
@@ -147,11 +153,17 @@ async def dashboard():
         channels = preferences.read(db)
         favorites = preferences.favorites(db)
         devices = db.execute("SELECT COUNT(*) FROM push_subscriptions").fetchone()[0]
-    assets = [
-        {**asset, **scanner.quotes.get(s, {})} for s, asset in scanner.assets.items()
-    ]
+    now = datetime.now(UTC)
+    feed = app.state.feed
+    feed.request(scanner.assets, now)
+    assets = []
+    for symbol, asset in scanner.assets.items():
+        daily = scanner.quotes.get(symbol, {})
+        quote = quotes.display(daily, feed.ticks.get(symbol), now, asset["currency"])
+        assets.append({**asset, **daily, "quote": quote})
     return {
         "assets": assets,
+        "quoting": bool(feed.task and not feed.task.done()),
         "rotation": rotation.rotations(assets, datetime.now(UTC).date()),
         "sizing": asdict(scanner.sizing),
         "events": scanner.events,

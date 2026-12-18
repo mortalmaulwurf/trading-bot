@@ -139,6 +139,28 @@ Unter dem Firmennamen steht die farbige Phase des zugehörigen Sektor-ETFs im Ve
   in New York und für Xetra ab 17:45 Uhr in Berlin. Diese Zeitgrenzen gelten
   auch an verkürzten Handelstagen. Kurse können verzögert sein.
   Bei Abruffehlern bleibt der letzte gespeicherte Stand markiert sichtbar.
+- **Kurs** mit Uhrzeit zeigt den Schluss einer Fünf-Minuten-Kerze in der Zeitzone
+  des Geräts. Yahoo Finance kann verzögert liefern. Bei geöffneter Ansicht fragt
+  `dashboard/quotes.py` die verfügbaren Kurse über `src/data_fetcher.py` etwa
+  alle 15 Minuten ab, gemeinsam für alle Geräte. Die Abfrage beginnt werktags
+  nach der ersten Kerze ab 09:00 Uhr in Berlin bzw. 09:30 Uhr in New York und
+  endet mit dem Puffer zum regulären Handelsschluss. Es gibt keinen gesonderten
+  Feiertagskalender. Ohne aktuellen Kurs oder bei einem Alter über 40 Minuten
+  steht der letzte Tagesschluss mit Datum in der Tabelle.
+- **Heute** vergleicht diesen Kurs mit dem Schluss des vorigen Handelstags.
+  Ein Strich bedeutet, dass ein Tageskurs oder die passende Vergleichsbasis
+  fehlt. Nach dem Tagesschluss zählt die Änderung zwischen den letzten beiden
+  Tageskerzen. Die kleine blaue Linie zeigt den Verlauf über drei Monate.
+- **Zone** bezieht sich auf den angezeigten Kurs und die letzte berechnete
+  Tageszone. Bei 102 € und einer Oberkante von 100 € steht dort „2 % darüber“.
+  Unterhalb der Zone ist die Unterkante die Bezugsgröße. „Kurs in der Zone“
+  filtert nach diesem Kurs. „Kontakt im Tageschart“ bezieht sich auf die
+  letzte abgeschlossene Tageskerze. Das kann zu unterschiedlichen Treffern führen.
+- **Signal** und Trendpfeil beziehen sich auf abgeschlossene Tageskerzen.
+  Der Filter „Umkehr unbestätigt“ zeigt unter anderem Hammer. In der Detailansicht
+  steht das Hoch der Umkehrkerze. Ein Kurs darüber während des Handelstags
+  bestätigt die Umkehr noch nicht. Tageschart, Netto-CRV, Top 5, Sektorrotation
+  und Benachrichtigungen verwenden weiterhin ausschließlich Tagesdaten.
 - **3 Monate** vergleicht den Schluss mit dem vor 63 Handelstagen. Die Heatmap
   nutzt die Rendite des jeweiligen Sektor-ETFs. ±1 % einschließlich gilt als
   seitwärts. Die Gruppenfilter gelten auch in der Heatmap. Über „Aktien anzeigen“
@@ -154,7 +176,7 @@ Unter dem Firmennamen steht die farbige Phase des zugehörigen Sektor-ETFs im Ve
   Vom volumenstärksten Preis (POC) wächst die Value Area bis mindestens 70 %.
   Ihre Unterkante (VAL) bildet die Mitte der Zone von ±0,5 ATR(14).
   Der Trendpfeil verlangt Schluss über SMA200 und VAL über dem Wert vor 20 Kerzen.
-- **Abstand** ist wie in Pine `100 × (Schluss − Zonenoberkante) / Schluss`.
+- Der **interne Abstand für die Top 5** bleibt wie in Pine `100 × (Schluss − Zonenoberkante) / Schluss`.
   Der Wert kann auch bei Zonenkontakt positiv sein. Kontakt gilt bei Tief auf oder
   unter der Oberkante und Schluss auf oder über der Unterkante. Der erste solche
   Tag nach einem Tag ohne Kontakt löst den Zonenalarm aus.
@@ -575,7 +597,7 @@ Montag bis Freitag (auch an Feiertagen) beim ersten abgeschlossenen Scan ab 07 U
 
 Der Sonne-Mond-Schalter folgt anfangs der Geräteeinstellung. Eine eigene Wahl bleibt im Browser gespeichert. Im Chart stehen 1h, 4h und 1T für die Dauer einer Kerze. Auf schmalen Bildschirmen öffnet die Leiste über der Marktampel direkt den gewünschten Chart. 1M bis 1J bestimmen die sichtbare Spanne im Tageschart.
 
-Die NAS lädt stündliche Kurse bei Bedarf und speichert sie für 15 Minuten im Arbeitsspeicher. Vierstundenfenster beginnen mit der ersten gelieferten Stundenkerze des jeweiligen Börsentags. Das letzte Fenster eines Tages kann weniger Handelszeit umfassen. Es erscheint erst nach Ablauf des Zeitfensters. Der Kurs am Chart ist der Schluss der letzten abgeschlossenen Kerze. Zeiten erscheinen in der Zeitzone des Geräts. Signale, Vergleich zum SPY, Zonen und Risiko bleiben auf Tagesbasis.
+Die NAS lädt stündliche Kurse bei Bedarf und speichert sie für 15 Minuten im Arbeitsspeicher. Vierstundenfenster beginnen mit der ersten gelieferten Stundenkerze des jeweiligen Börsentags. Das letzte Fenster eines Tages kann weniger Handelszeit umfassen. Es erscheint erst nach Ablauf des Zeitfensters. Die Kopfzeile behält beim Intervallwechsel den Übersichtskurs. Direkt über dem Stundenchart stehen Beginn und Schlusskurs der letzten abgeschlossenen Kerze. Zeiten erscheinen in der Zeitzone des Geräts. Signale, Vergleich zum SPY, Zonen und Risiko bleiben auf Tagesbasis.
 
 Für Web-Push auf dem iPhone ab iOS 16.4 die HTTPS-Adresse in Safari über „Teilen“ zum Home-Bildschirm hinzufügen. Dann das neue Symbol öffnen, die Glocke antippen und Push erlauben. Das Beispiel prüft die lokale Anzeige. Für den Empfang echter Signale braucht die NAS ausgehenden HTTPS-Zugriff zum Push-Dienst. Beim Öffnen des verlinkten Charts muss die NAS über WLAN oder VPN erreichbar sein. Web-Push läuft unabhängig vom Telegram-Versand. Der optionale Morgenbericht bleibt bei Telegram.
 
