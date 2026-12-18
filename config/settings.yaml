@@ -34,7 +34,7 @@ risk:
 # Das NAS-Dashboard nutzt Gesamtkapital, Positionsgrenze, Hebel, Spread
 # und Ordergebühr aus risk. Eigene Pine-Vorgaben für Risiko und Mindest-CRV.
 dashboard_risk:
-  free_from_units: 500  # Finanzen invest, Premium-Partner, Stand Oktober 2026
+  free_from_units: 500  # Modellannahme, beim Broker prüfen. null für feste Gebühren.
   certificate_ratio: 0.1  # Basiswertanteil pro Zertifikat, beim Emittenten prüfen
   risk_eur: 15
   min_crv: 2

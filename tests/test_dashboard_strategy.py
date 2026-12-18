@@ -130,6 +130,28 @@ class StrategyTests(unittest.TestCase):
         self.assertEqual(other["certificates"], 400)
         self.assertEqual(other["loss_eur"], 15)
 
+    def test_long_knockout_must_be_below_stop(self):
+        import asyncio
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        from dashboard.app import Certificate, app, estimate
+
+        plan = trade(100, 97, 112, self.sizing)
+        scanner = SimpleNamespace(sizing=self.sizing, quotes={"TEST": {"plan": plan}})
+        with patch.object(app.state, "scanner", scanner, create=True):
+            for barrier in (97, 99, 101, 96, None):
+                product = Certificate(
+                    symbol="TEST", ratio=0.1, spread_pct=0.5, barrier=barrier
+                )
+                result = asyncio.run(estimate(product))
+                if barrier is not None and barrier >= 97:
+                    self.assertEqual(result["reason"], "barrier")
+                    self.assertNotIn("certificates", result)
+                else:
+                    self.assertEqual(result["certificates"], plan["certificates"])
+        self.assertNotIn("reason", plan)
+
     def test_surcharge_uses_certificate_count(self):
         for limit, qty, charge in [(249.5, 499, 2), (250, 500, 0)]:
             sizing = replace(self.sizing, max_position_eur=limit)

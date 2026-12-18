@@ -1,45 +1,74 @@
 .company {
-  padding: 14px 18px;
   min-width: 0;
+  padding: clamp(14px, 2vw, 22px);
   font-size: 13px;
 }
-.company summary {
-  font-size: 15px;
-  font-weight: 600;
-  cursor: pointer;
+.company .identity {
+  margin-bottom: 12px;
 }
-.company button {
+.company .identity > div {
+  min-width: 0;
+}
+.company-mark {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  flex: none;
+  border-radius: 12px;
+  background: var(--teal);
+  color: var(--green);
+  font-size: 11px;
+  font-weight: 700;
+}
+.company p {
+  margin: 10px 0 6px;
+  line-height: 1.5;
+}
+.company button:not(.hint) {
   color: var(--green);
 }
-.company div,
-.company p {
+.figures {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
   margin-top: 10px;
 }
-.company table {
-  width: 100%;
-  margin: 12px 0;
-  border-collapse: collapse;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-.company th:first-child {
-  text-align: left;
-}
-.company th,
-.company td {
-  padding: 6px 0;
-  border-bottom: 1px solid var(--stroke);
-}
-.company tbody th {
-  font-weight: 400;
-}
-.company thead {
-  color: var(--muted);
+.figure {
+  border-radius: 10px;
+  padding: 10px;
+  background: var(--bg);
   font-size: 12px;
 }
+.figure .hint {
+  white-space: normal;
+  text-align: left;
+}
+.figure .hint svg {
+  flex: none;
+}
+.figure div {
+  display: flex;
+  gap: 3px 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 4px 0;
+}
+.figure strong {
+  font-size: 18px;
+}
+.figure b {
+  border-radius: 5px;
+  padding: 2px 5px;
+  background: color-mix(in srgb, currentColor 11%, transparent);
+  font-size: 11px;
+  white-space: nowrap;
+}
 @media (max-width: 420px) {
-  .company {
-    padding: 12px;
-    font-size: 12px;
+  .figure {
+    padding: 8px;
+  }
+  .figure strong {
+    font-size: 16px;
   }
 }

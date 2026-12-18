@@ -13,7 +13,9 @@ function companySummary({ current: c, previous: p }) {
   if (c.fcf != null)
     notes.push(
       c.fcf > 0
-        ? "Nach Investitionen blieb Geld übrig."
+        ? p?.fcf > c.fcf
+          ? "Der freie Cashflow sank, blieb aber positiv."
+          : "Nach Investitionen blieb Geld übrig."
         : c.fcf < 0
           ? "Der laufende Betrieb deckte die Investitionen nicht vollständig."
           : "Der freie Cashflow war null.",
@@ -26,62 +28,97 @@ function companySummary({ current: c, previous: p }) {
   return notes.join(" ") || "Für eine Einordnung fehlen Kennzahlen.";
 }
 
-function companyTable(info, asset) {
+const brands = new Set(
+  "AAPL MSFT NVDA AVGO SAP.DE GOOGL META NFLX AMZN TSLA MCD MBG.DE V CAT GE SIE.DE WMT KO".split(" "),
+);
+
+function companyMark(asset) {
+  const symbol = asset.symbol;
+  const mark = brands.has(symbol)
+    ? `<svg width="24" height="24" fill="currentColor"><use href="/brands.svg#${symbol}"/></svg>`
+    : escapeText(symbol.split(".")[0].slice(0, 5));
+  return `<span aria-hidden="true" class="company-mark">${mark}</span>`;
+}
+
+const millions = (n) => (n == null ? "–" : (n / 1e6).toLocaleString("de-DE", { maximumFractionDigits: 1 }));
+
+function yearChange(current, prior, debt = false) {
+  if (current == null || prior == null) return null;
+  const diff = current - prior;
+  if (!diff) return { text: "±0", tone: "" };
+  // Verlust, Nulllinie oder Wechsel des Vorzeichens: Differenz in Berichtseinheiten.
+  const relative = prior > 0 && current >= 0;
+  const amount = relative
+    ? ((100 * Math.abs(diff)) / prior).toLocaleString("de-DE", { maximumFractionDigits: 2 })
+    : millions(Math.abs(diff));
+  const sign = diff > 0 ? "+" : "−";
+  return {
+    text: sign + (amount === "0" ? (relative ? "<0,01" : "<0,1") : amount) + (relative ? " %" : " Mio."),
+    tone: (debt ? diff < 0 : diff > 0) ? "up" : "down",
+  };
+}
+
+function companyFigures(info, asset) {
   const { current, previous, currency, stale } = info;
+  const cash = current.netDebt < 0 && (previous?.netDebt == null || previous.netDebt <= 0);
   const labels = {
     revenue: info.operating ? "Operativer Umsatz" : "Umsatz",
     profit: "Jahresergebnis",
     fcf: "Freier Cashflow",
-    netDebt: "Nettoschulden",
+    netDebt: cash ? "Netto-Liquidität" : "Nettoschulden",
     equity: "Eigenkapital",
   };
-  const amount = (n) => (n == null ? "–" : (n / 1e6).toLocaleString("de-DE", { maximumFractionDigits: 1 }));
+  const cards = Object.keys(labels)
+    .filter((k) => k in current)
+    .map((k) => {
+      const value = (n) => (cash && k === "netDebt" && n != null ? -n : n);
+      const now = value(current[k]),
+        prior = value(previous?.[k]);
+      const change = yearChange(now, prior, k === "netDebt" && !cash);
+      return `<div class="figure">
+      ${hint(labels[k])}
+      <div><strong>${millions(now)}</strong>${change ? `<b class="${change.tone}">${change.text}</b>` : ""}</div>
+      <small>${prior == null ? "Kein Vorjahreswert" : escapeText(previous.day.slice(0, 4)) + " · " + millions(prior)}</small>
+    </div>`;
+    })
+    .join("");
   const note =
     asset.etf === "XLF"
-      ? "Bei Finanzwerten zählt auch die Kapitalausstattung. Eigenkapital allein sagt wenig über die Risiken aus."
-      : (asset.etf === "XLRE"
-          ? "Bei Immobilienwerten können Abschreibungen den Gewinn stark beeinflussen. "
-          : "Freier Cashflow ist der Geldüberschuss aus dem laufenden Geschäft nach Investitionen. ") +
-        "Nettoschulden sind Finanzschulden abzüglich liquider Mittel.";
-  return `<small>Jahresabschluss · ${dateLabel(current.day, true)} · Yahoo Finance</small>
+      ? "Das Eigenkapital allein sagt wenig über die Risiken aus."
+      : asset.etf === "XLRE"
+        ? "Abschreibungen können den Gewinn stark beeinflussen."
+        : "";
+  return `<small>Jahresabschluss · ${dateLabel(current.day, true)} · Mio. ${currency ? escapeText(currency) : "(Währung offen)"}</small>
     ${stale ? '<p class="notice">Der Abschluss ist über 18 Monate alt.</p>' : ""}
-    <p>${companySummary(info)}</p>
-    <table><thead><tr><th>In Mio. ${currency ? escapeText(currency) : "(Währung offen)"}</th>
-      <th>${current.day.slice(0, 4)}</th><th>${previous?.day.slice(0, 4) ?? "Vorjahr"}</th></tr></thead>
-    <tbody>${Object.keys(labels)
-      .filter((k) => k in current)
-      .map(
-        (k) =>
-          `<tr><th>${labels[k]}</th><td>${amount(current[k])}</td><td>${amount(previous?.[k])}</td></tr>`,
-      )
-      .join("")}</tbody></table>
-    <small>${note} Ein Strich bedeutet, dass der Wert fehlt.</small>`;
+    <div class="figures">${cards}</div>
+    <p>${companySummary(info)} ${note}</p>
+    <small>Quelle · Yahoo Finance${previous ? " · Änderung zum Vorjahr" : ""}</small>`;
 }
 
-let openCompany;
+let companyTimer;
 function companyPanel(asset) {
+  clearTimeout(companyTimer);
   if (!asset.groups.includes(groups[1])) return;
-  const panel = document.createElement("details");
+  const panel = document.createElement("section");
   panel.className = "panel company";
-  panel.innerHTML = '<summary>Unternehmenszahlen</summary><div role="status"></div>';
-  const content = panel.querySelector("div");
+  panel.innerHTML = `<div class="identity">${companyMark(asset)}<div><h3>Unternehmenszahlen</h3>
+    <small>${escapeText(asset.name)} · ${escapeText(asset.symbol)}</small></div></div>
+    <div role="status">Jahresabschluss wird geladen …</div>`;
+  const content = panel.querySelector('[role="status"]');
   async function loadFigures() {
+    if (!panel.isConnected) return;
     content.textContent = "Jahresabschluss wird geladen …";
     try {
       const response = await fetch("/api/company/" + encodeURIComponent(asset.symbol));
       if (!response.ok) throw Error();
-      content.innerHTML = companyTable(await response.json(), asset);
+      content.innerHTML = companyFigures(await response.json(), asset);
     } catch {
       content.innerHTML = "Keine Jahreszahlen verfügbar. <button>Erneut versuchen</button>";
       content.querySelector("button").onclick = loadFigures;
     }
   }
-  panel.ontoggle = () => {
-    if (!panel.isConnected) return;
-    openCompany = panel.open ? asset.symbol : null;
-    if (panel.open && !content.childNodes.length) loadFigures();
-  };
-  $(".chartcard").after(panel);
-  panel.open = openCompany === asset.symbol;
+  $("#details").append(panel);
+  // Beim schnellen Durchblättern nur den zuletzt gewählten Titel laden.
+  companyTimer = setTimeout(loadFigures, 300);
 }
-if (typeof module !== "undefined") module.exports = { companySummary };
+if (typeof module !== "undefined") module.exports = { companySummary, yearChange };

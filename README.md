@@ -179,13 +179,21 @@ Unter dem Firmennamen steht die farbige Phase des zugehörigen Sektor-ETFs im Ve
 
 ### Unternehmenszahlen im Aktienchart
 
-„Unternehmenszahlen“ lädt erst beim Öffnen die letzten verfügbaren Jahreszahlen über `src/data_fetcher.py` (Yahoo Finance über yfinance). Der Abruf läuft getrennt vom Kursscan. Die NAS hält Ergebnisse bis zu 24 Stunden im Arbeitsspeicher, leere Antworten fünf Minuten. Bei ETFs und SPY entfällt die Anzeige.
+In der zweispaltigen Ansicht wächst die Kursliste mit der rechten Spalte. Bei mehr Treffern als Platz bleibt die Liste scrollbar. Auf schmalen Bildschirmen stehen Liste und Details untereinander.
 
-Die Tabelle zeigt Beträge in Millionen der Berichtswährung. Soweit vorhanden stehen dort Umsatz (ersatzweise operativer Umsatz), Jahresergebnis, freier Cashflow und Nettoschulden. Letztere sind Finanzschulden minus liquide Mittel. Negative Nettoschulden bedeuten einen Überschuss an liquiden Mitteln. Bei Finanzwerten wird stattdessen das Eigenkapital gezeigt und bei Finanz- und Immobilienwerten entfällt der freie Cashflow. Die Sektorzuordnung folgt der Watchlist.
+Die Unternehmenszahlen stehen offen unter „Chance & Risiko“. Nach Auswahl einer Aktie lädt die Ansicht die letzten verfügbaren Jahreszahlen über `src/data_fetcher.py` (Yahoo Finance über yfinance). Der Abruf läuft getrennt vom Kursscan. Die NAS hält Ergebnisse bis zu 24 Stunden im Arbeitsspeicher, leere Antworten fünf Minuten. Bei ETFs und SPY entfällt die Anzeige.
 
-Das Datum bezeichnet das Geschäftsjahresende. Nur zum gleichen Stichtag gemeldete Werte fließen in eine Spalte ein. Ein fehlender Wert erscheint als Strich, ein fehlendes Vergleichsjahr bleibt offen. Abschlüsse älter als rund 18 Monate tragen einen Hinweis. Die Angaben können inzwischen überholt sein. Sie ersetzen keine Bonitätsprüfung und ändern weder Top 5 noch Signale.
+Die Karten zeigen Beträge in Millionen der Berichtswährung und die Veränderung zum Vorjahr. Bei einem Vorjahreswert von null oder negativen Werten steht dort die absolute Differenz. Bei Nettoschulden ist eine Abnahme grün. Haben beide Jahre einen Liquiditätsüberschuss, wird dieser als positive Netto-Liquidität dargestellt.
+
+Die Logos in `dashboard/static/brands.svg` stammen aus [Simple Icons 12.0.0](https://github.com/simple-icons/simple-icons/tree/12.0.0) ([CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)). Markenrechte liegen bei den jeweiligen Inhabern. Für weitere Unternehmen erscheint das Börsenkürzel. Der Browser lädt die Logos direkt von der NAS.
+
+Die Karten enthalten je nach Verfügbarkeit Umsatz (ersatzweise operativer Umsatz), Jahresergebnis, freier Cashflow und Nettoschulden. Letztere sind Finanzschulden minus liquide Mittel. Negative Nettoschulden bedeuten einen Überschuss an liquiden Mitteln. Bei Finanzwerten wird stattdessen das Eigenkapital gezeigt und bei Finanz- und Immobilienwerten entfällt der freie Cashflow. Die Sektorzuordnung folgt der Watchlist.
+
+Das Datum bezeichnet das Geschäftsjahresende. Nur zum gleichen Stichtag gemeldete Werte fließen in den jeweiligen Jahresvergleich ein. Ein fehlender Wert erscheint als Strich, ein fehlendes Vergleichsjahr bleibt offen. Abschlüsse älter als rund 18 Monate tragen einen Hinweis. Die Angaben können inzwischen überholt sein. Sie ersetzen keine Bonitätsprüfung und ändern weder Top 5 noch Signale.
 
 ### Positionsgröße für Long-Knock-outs
+
+Ein Tipp auf **Netto-CRV** beim Kurs führt zur Tagesrechnung. Sie zeigt den möglichen Gewinn am Ziel und den Verlust am Stopp inklusive der angesetzten Kosten. Das Risikobudget kann wegen der Einsatzgrenze oder der Rundung auf ganze Zertifikate höher sein als der berechnete Verlust. Es gibt keine automatische Produktauswahl, Brokerverbindung oder Order.
 
 In `config/settings.yaml` stehen 2.000 € Gesamtkapital und höchstens 300 €
 Einsatz pro Position. Das Dashboard rechnet mit einem Einstiegshebel von 2,
@@ -204,18 +212,23 @@ Die NAS-Ansicht nutzt weiterhin 2 zu 1. Geänderte Einstellungen werden nach
   zu Risiko, Kapital und Positionsgrenze passt. Bei 0,1 entsprechen zehn Stück
   der Kursbewegung einer Aktie. Die Handelbarkeit ganzer Aktien ist kein Filter.
   Die Alarme beziehen sich weiterhin ausschließlich auf den Basiswert.
-- Kostenmodell nach den [Konditionen von Finanzen invest](https://www.finanzeninvest.de/kosten/)
-  für Premium-Partner (Stand Oktober 2026). Unter 500 Zertifikaten je Order
+- Die Gebühren sind Modellannahmen. Prüfe die Konditionen bei finanzen.net ZERO
+  vor jeder Rechnung. Unter 500 Zertifikaten je Order
   werden 1 € pro Kauf und Verkauf angesetzt. Ab 500 Stück entfällt im Modell
   der Zuschlag. Zusätzlich sind 0,5 % Spread auf den Einsatz für Ein- und Ausstieg
   zusammen angenommen. Der Spread ist die Differenz zwischen Kauf- und Verkaufspreis.
   Finanzierungskosten sind offen, bis ein Betrag für die gesamte Haltedauer
   eingetragen ist. Aktuelle Konditionen und Produktblatt prüfen.
-- Unter **Produktdaten anpassen** lassen sich Bezugsverhältnis, Briefkurs in Euro
+- Unter **Produktdaten prüfen** lassen sich Bezugsverhältnis, Briefkurs in Euro
   zum angezeigten Einstieg, Spread, Finanzierung und Gesamtgebühren überschreiben.
   Der Briefkurs ist der Kaufpreis eines Zertifikats. Bei Eingabe ergibt sich der
   modellierte Hebel aus diesem Preis. Eine Gebühreneingabe ersetzt die automatische
-  Staffelung. Die Rechnung wird weder gespeichert noch an den Broker gesendet.
+  Staffelung. Das Bezugsverhältnis ist produktspezifisch. Der tatsächliche Hebel,
+  Briefkurs und Spread können sich laufend ändern. Die Eingaben gelten nur für
+  diese Ansicht. **Zum Modell** stellt die Vorgaben wieder her.
+- Optional die Knock-out-Schwelle in der Währung des Basiswerts eingeben.
+  Bei einer Schwelle auf oder über dem Stopp gibt der Rechner keine Stückzahl
+  aus. Auch eine tiefere Schwelle garantiert keinen Ausstieg am Stopp.
 - Beispiel mit einem Basiswert bei 100 € und Stopp bei 97 €. Bei Hebel 2 und
   Bezugsverhältnis 0,1 kostet das Zertifikat im Modell 5 €. Für 40 Stück
   ergeben sich 200 € Einsatz, 12 € Kursverlust, 1 € Spread und 2 € Gebühren.

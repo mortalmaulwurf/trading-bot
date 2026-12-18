@@ -203,6 +203,7 @@ def review_signal(item: Review):
 class Certificate(BaseModel):
     symbol: str = Field(max_length=32)
     ratio: float = Field(ge=0.000001, le=1000)
+    barrier: float | None = Field(default=None, gt=0, allow_inf_nan=False)
     ask_eur: float | None = Field(default=None, ge=0.000001, le=1e7)
     financing_eur: float | None = Field(default=None, ge=0, le=1e5)
     spread_pct: float = Field(ge=0, le=100)
@@ -216,6 +217,10 @@ async def estimate(product: Certificate):
     plan = scanner.quotes.get(product.symbol, {}).get("plan")
     if not plan:
         raise HTTPException(404, "Kein gültiger Plan für diesen Basiswert.")
+    if product.barrier is not None and product.barrier >= plan["stop"]:
+        return {key: plan[key] for key in ("entry", "stop", "target")} | {
+            "reason": "barrier"
+        }
     try:
         sizing = replace(
             scanner.sizing,
